@@ -487,6 +487,13 @@ export class MemoryAPI {
    * A `chain_verified` of `null` means nothing to verify (legacy or
    * unversioned) — it is NOT a tamper warning.
    *
+   * A `versions` row with `hash_withheld: true` has `content_hash` and
+   * `chain_hash` set to `null` on purpose: the row is at or after a version
+   * whose text you are not given, and its hashes would let a reader confirm a
+   * guess of that text. It is not a legacy row and not tampering.
+   * `chain_verified` still checks the stored chain on the server. If you
+   * re-verify `versions` yourself, stop at the first withheld row.
+   *
    * @param {string} memoryId - Memory item ID.
    * @returns {Promise<object>} Explain response
    *   (docs/features/PLAT-AUDITABLE-MEMORY-1/explain-contract.json).

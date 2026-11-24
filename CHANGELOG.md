@@ -1,3 +1,7 @@
+## Unreleased - BUG-DV-UNAVAILABLE-FINGERPRINT-1 r2: `explain` documents the `hash_withheld` marker (2026-11-24)
+
+- `MemoryAPI.explain` JSDoc: a `versions` row with `hash_withheld: true` has `content_hash` and `chain_hash` null by the server's served hash policy (contract: smart-memory-docs `PLAT-AUDITABLE-MEMORY-1/explain-contract.json`, `ExplainVersion.hash_withheld`, `ChainRule.served_hash_policy`). Not a legacy row, not tampering. The SDK returns the response unchanged: it has no typed explain or audit shape (`types/` has none) and no client-side chain verifier, so no code changes.
+
 ## 2.0.4
 
 ## Unreleased - BUG-FAIL-IF-CONFLICTED-SOURCE-DATE-1: a strict read that could not decide throws its own error (2026-11-21)
