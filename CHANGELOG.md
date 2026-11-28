@@ -1,3 +1,5 @@
+## 2.0.10
+
 ## Unreleased - Decision effects history
 
 - Forward an optional abort signal on standing decision effects reads.
