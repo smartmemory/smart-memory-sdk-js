@@ -1,5 +1,9 @@
 ## 2.0.10
 
+## Unreleased - DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1
+
+- `DecisionAPI.create({ conflictChoices })`: the service now checks a new decision against the rules in force. A contradiction throws `DecisionConflictError` (an `APIError`, HTTP 409 `decision_conflict`) and stores nothing. `conflicts` lists the rules, `choices` the answers, `reason` the plain-words message. Call again with `conflictChoices: { [ruleId]: 'replace' | 'keep_both' | 'cancel' }` (or `{ choice: 'keep_both', scope }`) naming exactly the rules listed.
+
 ## Unreleased - Decision effects history
 
 - Forward an optional abort signal on standing decision effects reads.

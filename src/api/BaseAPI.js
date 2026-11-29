@@ -1,5 +1,5 @@
 import { fetchWithRecovery } from '../fetch/recovery.js';
-import { APIError, ConflictCheckUndecidedError, DecisionHistoryProtectedError } from '../errors/APIError.js';
+import { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError } from '../errors/APIError.js';
 
 function isRawBody(body) {
   return (typeof FormData !== 'undefined' && body instanceof FormData) ||
@@ -194,6 +194,8 @@ export class BaseAPI {
       error = new DecisionHistoryProtectedError(message, errorData);
     } else if (response.status === 409 && errorData?.detail?.error === ConflictCheckUndecidedError.code) {
       error = new ConflictCheckUndecidedError(message, errorData);
+    } else if (response.status === 409 && errorData?.detail?.error_code === DecisionConflictError.code) {
+      error = new DecisionConflictError(message, errorData);
     } else {
       error = new APIError(message, response.status, errorData);
     }

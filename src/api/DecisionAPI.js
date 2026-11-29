@@ -143,6 +143,11 @@ export class DecisionAPI {
    * @param {string} [params.decidedBy] - Who decided, as the caller states it (plain text, at most 256
    *   characters). Caller-supplied, not verified, never used for authorization (CLAIMS-BUILD-20).
    * @param {string} [params.recommendedBy] - Who recommended it, same rules as decidedBy.
+   * @param {Object<string, 'replace'|'keep_both'|'cancel'|{choice: 'replace'|'keep_both'|'cancel', scope?: string}>} [params.conflictChoices]
+   *   Answers to a refused create. The service checks the text against the rules in force first; a contradiction
+   *   throws `DecisionConflictError` (409, nothing stored) with `conflicts` and `choices`. Call again with a
+   *   choice for exactly each rule listed. `keep_both` on a `clash` needs `{choice: 'keep_both', scope}`; at most one
+   *   `replace`. Leaving it out never skips the check.
    */
   async create({
     content,
@@ -159,8 +164,14 @@ export class DecisionAPI {
     agentId = null,
     scopeGoLives,
     decidedBy,
-    recommendedBy
+    recommendedBy,
+    conflictChoices
   }) {
+    const conflict_choices = conflictChoices
+      ? Object.fromEntries(
+          Object.entries(conflictChoices).map(([id, c]) => [id, typeof c === 'string' ? { choice: c } : c])
+        )
+      : undefined;
     return this.api.post('/memory/decisions/create', {
       content,
       decision_type: decisionType,
@@ -175,7 +186,8 @@ export class DecisionAPI {
       constraints,
       agent_id: agentId,
       ...statedBy({ decidedBy, recommendedBy }),
-      ...validityWriteOptions({ scopeGoLives })
+      ...validityWriteOptions({ scopeGoLives }),
+      ...(conflict_choices ? { conflict_choices } : {})
     });
   }
 
