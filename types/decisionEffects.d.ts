@@ -18,13 +18,15 @@ interface EffectsNode {
   check?: 'unchecked'
   importance?: number
   viaSuggested?: boolean
+  /** All-decisions map only: the decision's domain, used to group the map into labelled areas. */
+  area?: string
 }
 
 interface EffectsEdge {
   id: string
   source: string
   target: string
-  type: 'depends_on' | 'comes_from' | 'supersedes'
+  type: 'depends_on' | 'comes_from' | 'supersedes' | 'contradicts' | 'scoped'
   derived?: boolean
   freshness?: Freshness
   suggested?: boolean
@@ -53,4 +55,25 @@ export interface DecisionEffectsSnapshot {
 export interface StandingEffectsOptions {
   as_of?: string; // YYYY-MM-DD
   show_retired?: boolean;
+}
+
+/** The all-decisions map's cap, said on screen ("showing N of M"). */
+export interface MapInfo {
+  shown: number
+  total: number
+  cap: number
+  truncated: boolean
+  totalIsLowerBound?: boolean
+}
+
+/** Every decision of the workspace and the links between them (UX-EFFECTS-ALL-DECISIONS-VIEW-1). */
+export interface DecisionMap {
+  data: { nodes: EffectsNode[], edges: EffectsEdge[] }
+  focus: string
+  today: string
+  phase: 'standing'
+  policy?: 'save' | 'propose'
+  review: { id: string, via: string, hop: number, state: 'flagged', freshness: Freshness }[]
+  freshness: Freshness
+  map: MapInfo
 }

@@ -40,6 +40,8 @@ it.each([
     'GET', 'dep%20%23/effects?as_of=2025-12-15&show_retired=false', undefined],
   ['standing with retired', d => d.getDecisionEffects('dep #', { show_retired: true }),
     'GET', 'dep%20%23/effects?show_retired=true', undefined],
+  ['map', d => d.getDecisionMap(), 'GET', 'effects/map', undefined],
+  ['capped map', d => d.getDecisionMap({ limit: 50 }), 'GET', 'effects/map?limit=50', undefined],
   ['preview', d => d.previewDecisionEffects('draft'), 'POST', 'effects/preview', { text: 'draft' }, 'PreviewRequest'],
   ['dated preview', d => d.previewDecisionEffects('draft', { asOf: '2026-11-24' }), 'POST', 'effects/preview',
     { text: 'draft', as_of: '2026-11-24' }, 'PreviewRequest'],
