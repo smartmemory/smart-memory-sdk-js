@@ -479,6 +479,17 @@ export class DecisionAPI {
     return readView(this.api, `/memory/decisions/${pathId(decisionId, '/memory/decisions/')}/history${query}`);
   }
 
+  /** Read the all-decisions map: every decision of the workspace (capped, the cap said in ``map``) and the links
+   * between them. Decisions only, nothing stored (UX-EFFECTS-ALL-DECISIONS-VIEW-1).
+   * @param {{limit?: number}} [options] - 1 through 500, default 200 on the server
+   * @param {{signal?: AbortSignal}} [requestOptions]
+   * @returns {Promise<import('../../types/decisionEffects').DecisionMap>}
+   */
+  async getDecisionMap({ limit } = {}, { signal } = {}) {
+    const query = queryString({ limit });
+    return namedReply(this.api.get(`/memory/decisions/effects/map${query}`, { signal }));
+  }
+
   /** Read a standing decision's effects.
    * @param {string} id
    * @param {import('../../types/decisionEffects').StandingEffectsOptions} [options]
