@@ -1,3 +1,7 @@
+## Unreleased
+
+- UX-EFFECTS-ALL-DECISIONS-VIEW-1 (2026-12-01): `DecisionAPI.getDecisionMap({ limit })` reads `GET /memory/decisions/effects/map`; types `DecisionMap`, `MapInfo`, node `area`, edge kinds `contradicts` and `scoped`.
+
 ## 2.0.11
 
 ## 2.0.10
