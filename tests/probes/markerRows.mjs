@@ -150,6 +150,22 @@ export function rows(entry) {
         const value = { name: { [Symbol.toPrimitive]: () => credential }, cause: { code: { toString: () => credential } } };
         throw Object.defineProperty(value, 'code', { get: () => credential });
       }).memories.search('x')),
+    // Merge with 2.0.17 (GRAPH-REFRESH-NOT-FULL-1): the conditional full-graph GET is a separate request path.
+    'G1.0 getFullGraph (conditional), transport throws an ordinary Error with the headers': () =>
+      caught(client(echoThrow).graph.getFullGraph()),
+    'G1.1 getFullGraph (conditional, with a kept ETag), stateful name answers the Authorization header': async () => {
+      let first = true;
+      const c = client((url, init) => {
+        if (first) { first = false; return new Response('{"nodes":[]}', { status: 200, headers: { 'content-type': 'application/json', etag: '"e1"' } }); }
+        return statefulThrow(url, init);
+      });
+      await c.graph.getFullGraph();
+      return caught(c.graph.getFullGraph());
+    },
+    'G1.2 getFullGraph (conditional), 2xx body is not JSON and quotes the key': () =>
+      caught(client(() => new Response(`{"echo": ${MARK}}`, { status: 200, headers: { 'content-type': 'application/json', etag: '"e2"' } })).graph.getFullGraph()),
+    'G1.3 getFullGraph (conditional), HTTP 400 body echoes the headers': () =>
+      caught(client((_u, init) => jsonResponse(400, { detail: `rejected ${headerDump(init)}` })).graph.getFullGraph()),
   };
 }
 

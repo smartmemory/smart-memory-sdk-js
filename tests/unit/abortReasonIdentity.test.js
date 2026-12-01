@@ -51,6 +51,23 @@ describe('abort reason identity', () => {
       setTimeout(() => ac.abort(reason), 5);
       expect((await rejection(f(`${BASE}/memory/search`, { signal: ac.signal }))).error).toBe(reason);
     });
+    // Merge with 2.0.17 (GRAPH-REFRESH-NOT-FULL-1): the conditional full-graph GET is its own request path.
+    it(`graph.getFullGraph (conditional path), ${kind} reason, in flight`, async () => {
+      const ac = new AbortController();
+      const reason = make();
+      const c = client(async (_u, init) => pending(init.signal ?? ac.signal));
+      setTimeout(() => ac.abort(reason), 5);
+      expect((await rejection(c.graph.getFullGraph(undefined, { signal: ac.signal }))).error).toBe(reason);
+    });
+    it(`graph.getFullGraph (conditional path), ${kind} reason, already aborted: no request`, async () => {
+      const ac = new AbortController();
+      const reason = make();
+      ac.abort(reason);
+      let fetches = 0;
+      const c = client(async () => { fetches += 1; return new Response('{}', { status: 200 }); });
+      expect((await rejection(c.graph.getFullGraph(undefined, { signal: ac.signal }))).error).toBe(reason);
+      expect(fetches).toBe(0);
+    });
     it(`awaitReceipt, ${kind} reason, during the wait`, async () => {
       const ac = new AbortController();
       const reason = make();
