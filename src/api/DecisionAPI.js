@@ -31,6 +31,7 @@
 
 import { validityWriteOptions } from './MemoryAPI.js';
 import { pathId } from './pathId.js';
+import { isCallerReason } from './abort.js';
 
 /** Add the optional business and independent transaction qualifiers, encoded once. */
 function validityQuery({ asOf, businessScope, validAt }, sep) {
@@ -62,19 +63,20 @@ function nameRefusal(error) {
   const inner = error?.detail?.detail;
   if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
     if (typeof inner.code === 'string' && inner.code) error.code = inner.code;
-    error.reason = typeof inner.message === 'string' ? inner.message : error.message;
+    error.reason = typeof inner.message === 'string' ? inner.message : error.message; // diag-door: scrubbed-service-text
     error.retryable = inner.retryable === true;
   } else if (error && typeof error === 'object') {
-    error.reason = typeof inner === 'string' ? inner : error.message;
+    error.reason = typeof inner === 'string' ? inner : error.message; // diag-door: scrubbed-service-text
     error.retryable = false;
   }
   return error;
 }
 
-async function namedReply(request) {
+async function namedReply(request, signal) {
   try {
     return await request;
   } catch (error) {
+    if (isCallerReason(error, signal)) throw error; // diag-door: sdk-made-or-caller-reason
     throw nameRefusal(error);
   }
 }
@@ -329,22 +331,27 @@ export class DecisionAPI {
   }
 
   /**
-   * Replace a decision globally, or schedule a site rollout without globally closing its predecessor.
-   * @param {string} decisionId
-   * @param {Object} data
-   * @param {Array<{scope: {site: string}|null, valid_from: string|Date}>} [data.scopeGoLives]
-   * @param {string|Date} [data.validFrom] Legacy global date, incompatible with scopeGoLives.
-   * @param {string} data.new_content
-   * @param {string} [data.new_decision_type='inference']
-   * @param {number} [data.new_confidence=0.8]
-   * @param {string} data.reason
-   * @param {string[]|null} [data.rejected_alternatives=null]
-   * @param {string|null} [data.rationale=null]
-   * @param {string[]|null} [data.constraints=null]
-   * @param {string|null} [data.decidedBy] Who decided the replacement, as the caller states it (plain text, at
+   * @typedef {Object} DecisionSupersedeData
+   * @property {Array<{scope: {site: string}|null, valid_from: string|Date}>} [scopeGoLives]
+   * @property {string|Date} [validFrom] Legacy global date, incompatible with scopeGoLives.
+   * @property {string} new_content
+   * @property {string} [new_decision_type='inference']
+   * @property {number} [new_confidence=0.8]
+   * @property {string} reason
+   * @property {string[]|null} [rejected_alternatives=null]
+   * @property {string|null} [rationale=null]
+   * @property {string[]|null} [constraints=null]
+   * @property {string|null} [decidedBy] Who decided the replacement, as the caller states it (plain text, at
    *   most 256 characters). Caller-supplied, not verified, never used for authorization (CLAIMS-BUILD-20).
    *   `data.decided_by` is accepted too.
-   * @param {string|null} [data.recommendedBy] Who recommended the replacement, same rules (`data.recommended_by` too).
+   * @property {string|null} [recommendedBy] Who recommended the replacement, same rules (`data.recommended_by` too).
+   */
+
+  /**
+   * Replace a decision globally, or schedule a site rollout without globally closing its predecessor.
+   * @param {string} decisionId
+   * @param {DecisionSupersedeData | {}} [data] See `DecisionSupersedeData`. `{}` stays accepted as 2.0.11 inferred it (the
+   *   service still requires `new_content` and `reason`).
    * @returns {Promise<{old_decision_id: string, new_decision_id: string|null, status: string, review_id?: string}>}
    *   `status` is `'superseded'`, or `'held_for_review'` when the workspace's supersession policy is `propose`: then
    *   nothing was replaced, the old decision stays active, `new_decision_id` is null and `review_id` names the review
@@ -487,7 +494,7 @@ export class DecisionAPI {
    */
   async getDecisionMap({ limit } = {}, { signal } = {}) {
     const query = queryString({ limit });
-    return namedReply(this.api.get(`/memory/decisions/effects/map${query}`, { signal }));
+    return namedReply(this.api.get(`/memory/decisions/effects/map${query}`, { signal }), signal);
   }
 
   /** Read a standing decision's effects.
@@ -498,7 +505,7 @@ export class DecisionAPI {
    */
   async getDecisionEffects(id, { as_of, show_retired } = {}, { signal } = {}) {
     const query = queryString({ as_of, show_retired });
-    return namedReply(this.api.get(`/memory/decisions/${pathId(id, '/memory/decisions/')}/effects${query}`, { signal }));
+    return namedReply(this.api.get(`/memory/decisions/${pathId(id, '/memory/decisions/')}/effects${query}`, { signal }), signal);
   }
 
   /** Preview unsaved text. An explicit asOf is the workspace's current calendar date.

@@ -7,13 +7,15 @@
 import { APIError } from '../errors/APIError.js';
 import { decodeReceipt, legacyNoStatus, timedOut } from './receipt.js'; // legacyNoStatus: TODO(SVC-INGEST-WAIT-STATUS-1)
 import { isRetryable } from './submit.js';
+import * as diag from '../diagnostics.js';
 
 export const DEFAULT_TIMEOUT_MS = 30000;
 export const MAX_HOLD_MS = 10000;
 const BACKOFF_MIN_MS = 250;
 const BACKOFF_MAX_MS = 5000;
 
-const abortReason = signal => signal.reason ?? new DOMException('This operation was aborted', 'AbortError');
+// `abort(null)` keeps its null: only an absent reason (`undefined`) becomes a fresh AbortError.
+const abortReason = signal => (signal.reason !== undefined ? signal.reason : new DOMException('This operation was aborted', 'AbortError'));
 
 /** Sleep that a caller abort ends at once (the timer is always cleared). */
 const defaultSleep = (ms, signal) => new Promise((resolve, reject) => {
@@ -96,12 +98,12 @@ export async function awaitReceipt(api, receipt, { timeoutMs = DEFAULT_TIMEOUT_M
       if (Number.isFinite(current.retry_after_ms)) minDelay = current.retry_after_ms;
     } catch (error) {
       // A cancelled read is the caller's answer. If the deadline fired during the read, the last pending receipt is.
-      if (signal?.aborted) throw error;
+      if (signal?.aborted) throw error; // diag-door: sdk-made-or-caller-reason
       // Transient read failures back off until the deadline; anything else (404, a typed refusal) is the answer.
-      if (!(error instanceof APIError) || !isRetryable(error)) throw error;
+      if (!(error instanceof APIError) || !isRetryable(error)) throw error; // diag-door: sdk-made-or-caller-reason
       failures += 1;
       if (Number.isFinite(error.retryAfterMs)) minDelay = error.retryAfterMs;
-      console.warn(`[await] status read failed (${error.status || 'transport loss'}); backing off, run_id=${current.run_id}`);
+      diag.warn(`[await] status read failed (${error.status || 'transport loss'}); backing off, run_id=${current.run_id}`);
     }
     if (progressed && minDelay === 0) continue; // a successful held poll is reissued without ordinary backoff
     // Failed reads and unchanged short polls each step the 250 ms to 5 s window: the first unchanged poll waits 250 ms.

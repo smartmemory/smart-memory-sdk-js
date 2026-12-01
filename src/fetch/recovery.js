@@ -1,14 +1,18 @@
+import { abortError, isCallerReason } from '../api/abort.js';
+import * as diag from '../diagnostics.js';
+
 /** Wait for shared recovery work, but let an aborted caller stop waiting without cancelling it. */
 function untilAborted(work, signal) {
   const promise = Promise.resolve(work);
   if (!signal) return promise;
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(new DOMException('Request aborted', 'AbortError'));
+    const onAbort = () => reject(abortError(signal));
     if (signal.aborted) onAbort();
     signal.addEventListener('abort', onAbort, { once: true });
     promise.then(
       value => { signal.removeEventListener('abort', onAbort); resolve(value); },
-      error => { signal.removeEventListener('abort', onAbort); reject(error); }
+      // `work` is AuthCore's refresh or session check: it rejects only with SDK-made errors.
+      error => { signal.removeEventListener('abort', onAbort); reject(error); } // diag-door: sdk-made-only
     );
   });
 }
@@ -21,36 +25,45 @@ export async function fetchWithRecovery(auth, send, { source, signal, retry = tr
   const checkScope = () => {
     if (workspace() !== initialWorkspace) throw new DOMException('Workspace changed during request', 'AbortError');
   };
+  // The one transport boundary: a transport throw leaves as the caller's abort reason or a fresh SDK error.
+  const call = retry => diag.guard(() => send(retry), signal);
   try {
-    let response = await send(false);
+    let response = await call(false);
     if (response.status === 401 && retry) {
-      console.warn('[session] Unauthorized; refreshing and retrying once');
+      diag.warn('[session] Unauthorized; refreshing and retrying once');
       auth.connection?.report(source, 'Refreshing session');
       checkScope();
-      if (signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
+      if (signal?.aborted) throw abortError(signal);
       // Another concurrent request may already have renewed this credential.
       if (new Headers(auth.getAuthHeaders()).get('Authorization') === initialToken) await untilAborted(auth.refreshToken(), signal);
       checkScope();
-      if (signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
-      response = await send(true);
+      if (signal?.aborted) throw abortError(signal);
+      response = await call(true);
     }
     if (response.status === 401) {
-      console.warn('[session] Authentication required after recovery');
+      diag.warn('[session] Authentication required after recovery');
       await untilAborted(auth.clearIfSessionLost ? auth.clearIfSessionLost() : auth.clearLocalAuth?.(), signal);
     } else if (response.status === 429 || response.status >= 500) {
-      console.warn(`[session] Service unavailable: HTTP ${response.status}`);
+      diag.warn(`[session] Service unavailable: HTTP ${response.status}`);
       auth.connection?.report(source, `HTTP ${response.status}`);
     } else {
       auth.connection?.report(source, null);
     }
     return response;
   } catch (error) {
-    if (error.name === 'AbortError') auth.connection?.report(source, null);
-    if (error.name !== 'AbortError' && error.recoverable !== false) {
-      console.warn('[session] Connection interrupted', error);
-      auth.connection?.report(source, error.message);
+    // Only SDK-made errors and the caller's own abort reason reach here (transport throws are replaced in `call`).
+    // The caller's reason leaves untouched, by identity, before any property of it is read (null or a getter too).
+    if (isCallerReason(error, signal)) {
+      auth.connection?.report(source, null);
+      throw error; // diag-door: sdk-made-or-caller-reason
     }
-    throw error;
+    if (error?.name === 'AbortError') auth.connection?.report(source, null);
+    if (error?.name !== 'AbortError' && error?.recoverable !== false) {
+      const summary = diag.describe(error);
+      diag.warn('[session] Connection interrupted', error);
+      auth.connection?.report(source, summary);
+    }
+    throw error; // diag-door: sdk-made-or-caller-reason
   }
 }
 

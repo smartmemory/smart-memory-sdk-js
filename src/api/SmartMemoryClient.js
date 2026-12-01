@@ -40,6 +40,7 @@ import { UpgradeNudgeAPI } from './UpgradeNudgeAPI.js';
  * Aggregates auth + all domain APIs.
  */
 export class SmartMemoryClient {
+  /** @param {import('../../types/wire.js').SmartMemoryClientConfig} config */
   constructor(config) {
     this.auth = new AuthCore(config);
     this.connection = this.auth.connection;
@@ -82,19 +83,23 @@ export class SmartMemoryClient {
     this.upgradeNudges = new UpgradeNudgeAPI(baseAPI);
   }
 
+  /** @param {string | null | undefined} workspaceId Pass `null` to clear it. */
   setWorkspaceId(workspaceId) {
     this.auth.tokenManager.setWorkspaceId(workspaceId);
     this.auth.notifyListeners();
   }
 
+  /** @returns {string | null} */
   getWorkspaceId() {
     return this.auth.tokenManager.getWorkspaceId();
   }
 
+  /** @param {string | null | undefined} teamId Alias of `setWorkspaceId`. */
   setTeamId(teamId) {
     return this.setWorkspaceId(teamId);
   }
 
+  /** @returns {string | null} */
   getTeamId() {
     return this.getWorkspaceId();
   }

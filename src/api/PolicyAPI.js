@@ -14,10 +14,10 @@ export class PolicyAPI {
    * Compile active workspace decisions into a Stratum policy bundle.
    *
    * @param {Object} [params]
-   * @param {string} [params.workflow] Workflow selector echoed by the bundle.
-   * @param {string} [params.domain] Exact source-decision domain filter.
-   * @param {string[]} [params.statuses=['active']] Repeatable lifecycle selector.
-   * @param {string} [params.asOf] ISO 8601 instant (SM-ASOF-DECISIONS-1), sent as `as_of`:
+   * @param {string | null} [params.workflow] Workflow selector echoed by the bundle.
+   * @param {string | null} [params.domain] Exact source-decision domain filter.
+   * @param {string[] | null} [params.statuses=['active']] Repeatable lifecycle selector.
+   * @param {string | null} [params.asOf] ISO 8601 instant (SM-ASOF-DECISIONS-1), sent as `as_of`:
    *   compile from the decisions active at that instant, each rule pinned to the version
    *   live then; the bundle echoes `as_of`. Omitted means now.
    * @returns {Promise<Object>} The policy-exchange contract bundle.
@@ -36,10 +36,11 @@ export class PolicyAPI {
 
   /**
    * Record an idempotent Stratum enforcement event without reshaping contract fields.
-   * @param {Object} event Enforcement event using the contract's snake_case keys.
-   * @returns {Promise<Object>} `{ event_id, item_id, created, edges }`.
+   * @param {import('../../types/wire.js').PolicyEnforcementEvent} event Enforcement event using the contract's snake_case keys.
+   * @param {{signal?: AbortSignal}} [options] `signal` cancels the request (rejects with the original `AbortError`).
+   * @returns {Promise<import('../../types/wire.js').PolicyEnforcementEventResult>} `{ event_id, item_id, created, edges }`.
    */
-  async recordEnforcementEvent(event) {
-    return this.api.post('/memory/policy/events', event);
+  async recordEnforcementEvent(event, { signal } = {}) {
+    return signal ? this.api.post('/memory/policy/events', event, { signal }) : this.api.post('/memory/policy/events', event);
   }
 }

@@ -4,6 +4,7 @@
 // page booted from, and reload once through the shared chunk-reload guard so it can never loop.
 import { reloadOnceForChunkError } from './chunkReload.js';
 import { NEW_VERSION_EVENT } from './install.js';
+import * as diag from '../../diagnostics.js';
 
 export const VERSION_CHECK_MIN_INTERVAL_MS = 60 * 1000;
 
@@ -50,14 +51,14 @@ export function installVersionCheck({ app = 'app', dev = false, minIntervalMs = 
     lastCheckAt = now;
     inFlight = true;
     try {
-      const res = await fetch('/index.html', { cache: 'no-store' });
+      const res = await fetch('/index.html', { cache: 'no-store' }); // diag-door: no-credential-request
       if (!res.ok) {
-        console.warn(`[versionCheck] ${app}: /index.html returned ${res.status}, not checking`);
+        diag.warn(`[versionCheck] ${app}: /index.html returned ${res.status}, not checking`);
         return;
       }
-      const src = parseEntrySrc(await res.text());
+      const src = parseEntrySrc(await res.text()); // diag-door: no-credential-request
       if (!src) {
-        console.warn(`[versionCheck] ${app}: no module entry script in /index.html, not checking`);
+        diag.warn(`[versionCheck] ${app}: no module entry script in /index.html, not checking`);
         return;
       }
       if (entryPath(src) === bootEntry) return;
@@ -66,7 +67,7 @@ export function installVersionCheck({ app = 'app', dev = false, minIntervalMs = 
         window.dispatchEvent(new CustomEvent(NEW_VERSION_EVENT));
       }
     } catch (err) {
-      console.warn(`[versionCheck] ${app}: fetch failed, not checking`, err);
+      diag.warn(`[versionCheck] ${app}: fetch failed, not checking`, err);
     } finally {
       inFlight = false;
     }

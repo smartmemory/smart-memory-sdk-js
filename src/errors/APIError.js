@@ -71,6 +71,6 @@ export class DecisionConflictError extends APIError {
     const wire = detail?.detail;
     this.conflicts = Array.isArray(wire?.conflicts) ? wire.conflicts : [];
     this.choices = Array.isArray(wire?.choices) ? wire.choices : [];
-    this.reason = typeof wire?.message === 'string' ? wire.message : '';
+    this.reason = typeof wire?.message === 'string' ? wire.message : ''; // diag-door: scrubbed-service-text
   }
 }

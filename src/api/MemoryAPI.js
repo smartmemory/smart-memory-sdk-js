@@ -17,7 +17,9 @@
 
 import { decodeReceipt, legacyNoStatus } from './receipt.js'; // legacyNoStatus: TODO(SVC-INGEST-WAIT-STATUS-1)
 import { awaitReceipt } from './awaitReceipt.js';
-import { resolveIdempotencyKey, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
+import { isCallerReason, throwIfAborted } from './abort.js';
+import { resolveIdempotencyKeyForSave, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
+import * as diag from '../diagnostics.js';
 
 let warnedLegacyDocumentIngest = false;
 
@@ -63,15 +65,18 @@ export class MemoryAPI {
    * (TODO(SVC-INGEST-WAIT-STATUS-1): remove with the bridge).
    * @private
    */
-  async _save(path, body, { idempotencyKey, method = 'post', expectedRevision, legacyBridge = false } = {}) {
-    const key = resolveIdempotencyKey(idempotencyKey);
+  async _save(path, body, { idempotencyKey, method = 'post', expectedRevision, legacyBridge = false, signal } = {}) {
+    throwIfAborted(signal); // before a key is minted, so a cancelled save needs no secure random source
+    const key = await resolveIdempotencyKeyForSave(idempotencyKey);
     const request = snapshotRequest({ ...body, idempotency_key: key });
-    const options = submissionOptions(this.api);
+    const guard = submissionOptions(this.api);
+    const options = signal ? { ...(guard || {}), signal } : guard;
     const send = () => this.api[method](path, request, ...(options ? [options] : []));
     let raw;
     try {
-      raw = await submitWithRetry(send, { idempotencyKey: key });
+      raw = await submitWithRetry(send, { idempotencyKey: key, signal });
     } catch (error) {
+      if (isCallerReason(error, signal)) throw error; // diag-door: sdk-made-or-caller-reason
       throw mapAdmissionError(error, { expectedRevision });
     }
     return decodeReceipt(raw, { legacyBridge });
@@ -131,6 +136,8 @@ export class MemoryAPI {
    *   answers 400 for the combination rather than silently ignoring it, because
    *   the ingestion pipeline has no per-item override.
    * @param {string} [options.idempotencyKey] - Reuse a persisted key for an explicit later retry.
+   * @param {AbortSignal} [options.signal] - Cancels the save, including a pending retry wait; rejects with the signal's own reason (never retried).
+   * @param {{signal?: AbortSignal}} [requestOptions] - Trailing form of `options.signal`; the inline one wins when both are set.
    * @returns {Promise<import('./receipt.js').SaveReceipt>}
    */
   async create({
@@ -143,7 +150,9 @@ export class MemoryAPI {
     embed = null,
     extractDecisions = null,
     idempotencyKey,
-  }) {
+    signal: inlineSignal,
+  }, { signal: trailingSignal } = {}) {
+    const signal = inlineSignal ?? trailingSignal;
     const body = {
       content,
       memory_type: memoryType,
@@ -164,7 +173,7 @@ export class MemoryAPI {
     if (extractDecisions !== null && extractDecisions !== undefined) {
       body.extract_decisions = extractDecisions;
     }
-    return this._save('/memory/add', body, { idempotencyKey, legacyBridge: true }); // TODO(SVC-INGEST-WAIT-STATUS-1)
+    return this._save('/memory/add', body, { idempotencyKey, legacyBridge: true, signal }); // TODO(SVC-INGEST-WAIT-STATUS-1)
   }
 
   async get(id) {
@@ -229,7 +238,7 @@ export class MemoryAPI {
    *
    * @param {string} id - The OLD item (the one being superseded)
    * @param {string} newItemId - The NEW item; must already exist and be in scope
-   * @param {string} [reason] - Optional human-readable reason
+   * @param {string|null} [reason] - Optional human-readable reason
    * @param {{scopeGoLives?: Array<{scope: {site: string}|null, valid_from: string|Date}>,
    *   validFrom?: string|Date}} [options] Scoped schedule or legacy global effective date.
    *   Scoped writes return a scheduled receipt and do not globally close the predecessor.
@@ -391,8 +400,11 @@ export class MemoryAPI {
    * Each result carries RerankEvidence (including expertise buckets and citation modes).
    * hopStrategy: consensus follows entities several top results agree on; relevance follows
    * best-result entities and one-off bridges; semantic asks an LLM. Omitted preserves core default.
-   * since/until: ISO strings or Dates bounding created_at in [since, until), independent of asOfDate. */
-  async search(query, { topK = 5, enableHybrid = true, memoryType = null, expertise = false, cite = false, decompose = false, multiHop = false, maxHops = 3, budgetMs = 1500, semanticHops = false, includeReference = false, includeConsolidated = false, consolidationFirst = false, asOfDate = null, asOfStrict = false, failIfConflicted = false, includeSuperseded = false, includeRetracted = false, includeArchived = false, excludeSpeculative = false, since = null, until = null, hopStrategy = null, channelWeights = null, reranker = null, metadataFilter = null, businessScope = null, validAt = null, ...unknownOptions } = {}) {
+   * since/until: ISO strings or Dates bounding created_at in [since, until), independent of asOfDate.
+   * @param {any} query Search text (TypeScript reads only this last comment block, so the tags are repeated here).
+   * @param {import('../../types/wire.js').MemorySearchParams} [options] Typed copy of the options above, `signal` included.
+   */
+  async search(query, { topK = 5, enableHybrid = true, memoryType = null, expertise = false, cite = false, decompose = false, multiHop = false, maxHops = 3, budgetMs = 1500, semanticHops = false, includeReference = false, includeConsolidated = false, consolidationFirst = false, asOfDate = null, asOfStrict = false, failIfConflicted = false, includeSuperseded = false, includeRetracted = false, includeArchived = false, excludeSpeculative = false, since = null, until = null, hopStrategy = null, channelWeights = null, reranker = null, metadataFilter = null, businessScope = null, validAt = null, signal, ...unknownOptions } = {}) {
     const body = { query, top_k: topK, enable_hybrid: enableHybrid };
     if (failIfConflicted) body.fail_if_conflicted = failIfConflicted;
     // DEV-ONBOARD-FU-SCOPED-SEARCH-NEARMISS-1: an unknown option is dropped, so a misspelt filter name
@@ -445,7 +457,7 @@ export class MemoryAPI {
     if (includeRetracted) body.include_retracted = true; // CORE-RETRACTED-RECALL-1
     if (includeArchived) body.include_archived = true;   // CORE-ARCHIVED-RECALL-1
     if (excludeSpeculative) body.exclude_speculative = true;
-    return this.api.post('/memory/search', body);
+    return signal ? this.api.post('/memory/search', body, { signal }) : this.api.post('/memory/search', body);
   }
 
   /**
@@ -634,7 +646,7 @@ export class MemoryAPI {
       }
       source = legacySource;
       if (!warnedLegacyDocumentIngest) {
-        console.warn('ingestDocument(content, { source }) is deprecated; content and title are ignored by the service. Pass the URL as the first argument.');
+        diag.warn('ingestDocument(content, { source }) is deprecated; content and title are ignored by the service. Pass the URL as the first argument.');
         warnedLegacyDocumentIngest = true;
       }
     }
@@ -798,7 +810,7 @@ export class MemoryAPI {
    *
    * @param {string[]} itemIds - Item IDs returned by a prior `search()` call (1-50).
    * @param {'helpful'|'misleading'|'neutral'} outcome - Feedback signal.
-   * @param {string} [query] - Original query that produced these results.
+   * @param {string|null} [query] - Original query that produced these results.
    * @returns {Promise<{updated: number, edges_strengthened: number, outcome: string}>}
    */
   async feedback(itemIds, outcome, query = null) {

@@ -1,3 +1,4 @@
+import * as diag from './diagnostics.js';
 // API base URL resolution, owned by the SDK (DRY-FRONTEND-1).
 //
 // The factory receives the app's bundler env object (`import.meta.env`) and an
@@ -9,7 +10,7 @@
 const LOCAL_API_BASE_URL = 'http://localhost:9001';
 const SAME_ORIGIN = 'same-origin';
 
-const defaultWarn = (message) => console.warn(message);
+const defaultWarn = (message) => diag.warn(message);
 
 function toOriginFn(origin) {
   if (origin === undefined) return () => window.location.origin;
@@ -19,8 +20,8 @@ function toOriginFn(origin) {
 /**
  * Create an app's API base URL resolver plus its runtime override.
  *
- * @param {object}   options
- * @param {object}   options.env               the app's `import.meta.env` (read at call time)
+ * @param {object}   [options]
+ * @param {object}   [options.env]              the app's `import.meta.env` (read at call time)
  * @param {Function|string} [options.origin]   current-origin source; defaults to `window.location.origin`
  * @param {string}   [options.urlEnvVar]       env var holding an explicit API URL ('VITE_API_URL')
  * @param {string}   [options.sameOriginEnvVar] env var selecting same-origin mode ('VITE_API_BASE')
@@ -28,7 +29,7 @@ function toOriginFn(origin) {
  * @param {string}   [options.suffix]          path suffix for origin/runtime-derived bases ('')
  * @param {string}   [options.label]           service label used in warnings ('API')
  * @param {Function} [options.warn]            warning sink; defaults to `console.warn`
- * @returns {{ apiBaseUrl: Function, deriveApiBaseUrl: Function, setRuntimeApiBase: Function }}
+ * @returns {{ apiBaseUrl: () => string, deriveApiBaseUrl: (overrides?: { urlEnvVar?: string, sameOriginEnvVar?: string, devDefault?: string, suffix?: string, label?: string }) => () => string, setRuntimeApiBase: (value?: string | null) => void }}
  *
  * Resolution order, applied at every call:
  *   1. runtime override 'same-origin'      -> origin + suffix

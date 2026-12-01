@@ -3,6 +3,7 @@ import {
   PRODUCT_EVENT_ENUM_VALUES,
   PRODUCT_EVENT_PROPERTIES,
 } from './productEvents.generated.js';
+import * as diag from '../../diagnostics.js';
 
 const FORBIDDEN_KEYS = new Set([
   'body',
@@ -46,7 +47,7 @@ function warnClientNotLoaded(eventName) {
     return;
   }
   warnedEvents.add(eventName);
-  console.warn(
+  diag.warn(
     `[analytics] product event "${eventName}" dropped: posthog-js client is not loaded `
     + '(provider not mounted, no API key, or a second posthog-js copy was initialised)',
   );
@@ -78,7 +79,7 @@ function sanitizedErrorName(error) {
 
 function createSanitizedError(error) {
   const sanitized = new Error();
-  delete sanitized.message;
+  delete sanitized.message; // diag-door: sanitizer-deletes
   delete sanitized.stack;
   Object.defineProperty(sanitized, 'name', {
     configurable: true,

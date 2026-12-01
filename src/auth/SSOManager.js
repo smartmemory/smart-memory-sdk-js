@@ -1,3 +1,4 @@
+import * as diag from '../diagnostics.js';
 const REDIRECT_KEY = 'smart_memory_sso_redirect';
 
 export class SSOManager {
@@ -32,7 +33,7 @@ export class SSOManager {
     try {
       sessionStorage.setItem(REDIRECT_KEY, url);
     } catch (e) {
-      console.warn('Failed to store redirect URL:', e);
+      diag.warn('Failed to store redirect URL', e);
     }
   }
 
