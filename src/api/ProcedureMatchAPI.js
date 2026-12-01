@@ -24,7 +24,7 @@ export class ProcedureMatchAPI {
    * Submit feedback for a procedure match.
    * @param {string} matchId - The match ID (uuid)
    * @param {string} feedback - One of "success", "failure", "neutral"
-   * @param {string} [note] - Optional explanation
+   * @param {string|null} [note] - Optional explanation
    */
   async submitFeedback(matchId, feedback, note = null) {
     const body = { feedback };

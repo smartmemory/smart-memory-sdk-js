@@ -40,10 +40,10 @@ export class ProcedureDriftAPI {
     /**
      * Mark a drift event as resolved.
      * @param {string} eventId - The drift event ID
-     * @param {string} [note] - Optional resolution note (max 500 chars)
+     * @param {string|null} [note] - Optional resolution note (max 500 chars)
      * @returns {Promise<{status: string, event_id: string, resolved: boolean}>}
      */
-    resolve(eventId: string, note?: string): Promise<{
+    resolve(eventId: string, note?: string | null): Promise<{
         status: string;
         event_id: string;
         resolved: boolean;

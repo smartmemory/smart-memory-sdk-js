@@ -22,9 +22,9 @@ export class ProcedureMatchAPI {
      * Submit feedback for a procedure match.
      * @param {string} matchId - The match ID (uuid)
      * @param {string} feedback - One of "success", "failure", "neutral"
-     * @param {string} [note] - Optional explanation
+     * @param {string|null} [note] - Optional explanation
      */
-    submitFeedback(matchId: string, feedback: string, note?: string): Promise<any>;
+    submitFeedback(matchId: string, feedback: string, note?: string | null): Promise<any>;
     /**
      * Get aggregated procedure match statistics.
      */

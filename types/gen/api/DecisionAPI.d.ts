@@ -180,22 +180,26 @@ export class DecisionAPI {
     /** @param {{asOf?: string|Date, businessScope?: {site: string}, validAt?: string|Date}} [options] */
     get(decisionId: any, options?: {}): Promise<any>;
     /**
-     * Replace a decision globally, or schedule a site rollout without globally closing its predecessor.
-     * @param {string} decisionId
-     * @param {Object} data
-     * @param {Array<{scope: {site: string}|null, valid_from: string|Date}>} [data.scopeGoLives]
-     * @param {string|Date} [data.validFrom] Legacy global date, incompatible with scopeGoLives.
-     * @param {string} data.new_content
-     * @param {string} [data.new_decision_type='inference']
-     * @param {number} [data.new_confidence=0.8]
-     * @param {string} data.reason
-     * @param {string[]|null} [data.rejected_alternatives=null]
-     * @param {string|null} [data.rationale=null]
-     * @param {string[]|null} [data.constraints=null]
-     * @param {string|null} [data.decidedBy] Who decided the replacement, as the caller states it (plain text, at
+     * @typedef {Object} DecisionSupersedeData
+     * @property {Array<{scope: {site: string}|null, valid_from: string|Date}>} [scopeGoLives]
+     * @property {string|Date} [validFrom] Legacy global date, incompatible with scopeGoLives.
+     * @property {string} new_content
+     * @property {string} [new_decision_type='inference']
+     * @property {number} [new_confidence=0.8]
+     * @property {string} reason
+     * @property {string[]|null} [rejected_alternatives=null]
+     * @property {string|null} [rationale=null]
+     * @property {string[]|null} [constraints=null]
+     * @property {string|null} [decidedBy] Who decided the replacement, as the caller states it (plain text, at
      *   most 256 characters). Caller-supplied, not verified, never used for authorization (CLAIMS-BUILD-20).
      *   `data.decided_by` is accepted too.
-     * @param {string|null} [data.recommendedBy] Who recommended the replacement, same rules (`data.recommended_by` too).
+     * @property {string|null} [recommendedBy] Who recommended the replacement, same rules (`data.recommended_by` too).
+     */
+    /**
+     * Replace a decision globally, or schedule a site rollout without globally closing its predecessor.
+     * @param {string} decisionId
+     * @param {DecisionSupersedeData | {}} [data] See `DecisionSupersedeData`. `{}` stays accepted as 2.0.11 inferred it (the
+     *   service still requires `new_content` and `reason`).
      * @returns {Promise<{old_decision_id: string, new_decision_id: string|null, status: string, review_id?: string}>}
      *   `status` is `'superseded'`, or `'held_for_review'` when the workspace's supersession policy is `propose`: then
      *   nothing was replaced, the old decision stays active, `new_decision_id` is null and `review_id` names the review
@@ -210,6 +214,9 @@ export class DecisionAPI {
             } | null;
             valid_from: string | Date;
         }[] | undefined;
+        /**
+         * Legacy global date, incompatible with scopeGoLives.
+         */
         validFrom?: string | Date | undefined;
         new_content: string;
         new_decision_type?: string | undefined;
@@ -218,9 +225,17 @@ export class DecisionAPI {
         rejected_alternatives?: string[] | null | undefined;
         rationale?: string | null | undefined;
         constraints?: string[] | null | undefined;
+        /**
+         * Who decided the replacement, as the caller states it (plain text, at
+         * most 256 characters). Caller-supplied, not verified, never used for authorization (CLAIMS-BUILD-20).
+         * `data.decided_by` is accepted too.
+         */
         decidedBy?: string | null | undefined;
+        /**
+         * Who recommended the replacement, same rules (`data.recommended_by` too).
+         */
         recommendedBy?: string | null | undefined;
-    }): Promise<{
+    } | {}): Promise<{
         old_decision_id: string;
         new_decision_id: string | null;
         status: string;

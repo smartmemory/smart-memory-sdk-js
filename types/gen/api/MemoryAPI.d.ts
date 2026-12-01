@@ -151,14 +151,14 @@ export class MemoryAPI {
      *
      * @param {string} id - The OLD item (the one being superseded)
      * @param {string} newItemId - The NEW item; must already exist and be in scope
-     * @param {string} [reason] - Optional human-readable reason
+     * @param {string|null} [reason] - Optional human-readable reason
      * @param {{scopeGoLives?: Array<{scope: {site: string}|null, valid_from: string|Date}>,
      *   validFrom?: string|Date}} [options] Scoped schedule or legacy global effective date.
      *   Scoped writes return a scheduled receipt and do not globally close the predecessor.
      * @throws 400 if `newItemId` equals `id`; 404 if either item is missing *or*
      *   out of scope (deliberately indistinguishable); 409 if the store declined.
      */
-    supersedeLink(id: string, newItemId: string, reason?: string, options?: {
+    supersedeLink(id: string, newItemId: string, reason?: string | null, options?: {
         scopeGoLives?: Array<{
             scope: {
                 site: string;
@@ -594,10 +594,10 @@ export class MemoryAPI {
      *
      * @param {string[]} itemIds - Item IDs returned by a prior `search()` call (1-50).
      * @param {'helpful'|'misleading'|'neutral'} outcome - Feedback signal.
-     * @param {string} [query] - Original query that produced these results.
+     * @param {string|null} [query] - Original query that produced these results.
      * @returns {Promise<{updated: number, edges_strengthened: number, outcome: string}>}
      */
-    feedback(itemIds: string[], outcome: "helpful" | "misleading" | "neutral", query?: string): Promise<{
+    feedback(itemIds: string[], outcome: "helpful" | "misleading" | "neutral", query?: string | null): Promise<{
         updated: number;
         edges_strengthened: number;
         outcome: string;

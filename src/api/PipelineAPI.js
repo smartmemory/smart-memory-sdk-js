@@ -167,7 +167,7 @@ export class PipelineAPI {
   /**
    * Get pipeline state for a specific pipeline and optional run.
    * @param {string} pipelineId
-   * @param {string} [runId]
+   * @param {string|null} [runId]
    */
   async getState(pipelineId, runId = null) {
     let url = `/memory/pipeline/${pipelineId}/state`;

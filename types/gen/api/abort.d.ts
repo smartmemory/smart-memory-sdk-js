@@ -6,6 +6,11 @@
  */
 /** The error an aborted `signal` stands for: its reason, else a fresh `AbortError`. */
 export function abortError(signal: any): any;
+/**
+ * True when `error` is the reason of the caller's own aborted `signal`: it leaves untouched, by identity, before any
+ * `instanceof` or property read (a `null`, a frozen Error or a Proxy reason included).
+ */
+export function isCallerReason(error: any, signal: any): boolean;
 /** Throw the abort error when `signal` is already aborted. */
 export function throwIfAborted(signal: any): void;
 /** `setTimeout` as a promise that stops at once when `signal` aborts (the timer is cleared, nothing keeps the process alive). */

@@ -2,7 +2,7 @@
 // SDK-JS-NODE-CALLER-1 fix r3 (delta M1): the root and core declarations keep what a 2.0.11 TypeScript consumer
 // inferred. The published 2.0.11 (gitHead 0b07f704) is rebuilt from git, the candidate from this tree; the strict
 // Node16 upgrade consumers in tests/types/compat/ must compile against both, and the member census must find no
-// 2.0.11 member missing or turned `any`. Notes 9-11 in units/SDK-JS-NODE-CALLER-1/real-use-notes.md.
+// 2.0.11 member missing or turned `any`, and no 2.0.11 parameter type may be narrowed (fix r4). Notes 9-11 and 12 in units/SDK-JS-NODE-CALLER-1/real-use-notes.md.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { check } from './compat/check.mjs';
 import { census, regressions } from './compat/census.mjs';
+import { narrowed } from './compat/assignability.mjs';
 import { stale } from '../../scripts/build-types.mjs';
 
 const BASE_SHA = '0b07f704fa926741ad7a2a1de9094f0ad41668c0';
@@ -19,7 +20,7 @@ const vite = path.join(repo, 'node_modules', '.bin', 'vite');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-upgrade-'));
 const baseDir = path.join(work, 'base');
 const candDir = path.join(work, 'cand');
-const UPGRADE = ['upgrade-root.ts', 'upgrade-core.ts'];
+const UPGRADE = ['upgrade-root.ts', 'upgrade-core.ts', 'upgrade-null.ts'];
 
 function baselineAvailable() {
   try {
@@ -71,5 +72,11 @@ describe('2.0.11 typed consumers upgrade to the candidate', () => {
     const cand = census(candDir);
     expect(base.size).toBeGreaterThan(2000);
     expect(regressions(base, cand)).toEqual([]);
+  }, 180_000);
+
+  // fix r4 (delta 3 M1): the census does not see a parameter type that got narrower; this leg does, in one program
+  // holding both builds (6855a14 gave 20 rows here: the seven nullable arguments on root and core, and supersede).
+  it.skipIf(!hasBase)('no 2.0.11 parameter of root or core is narrowed (assignability)', () => {
+    expect(narrowed(baseDir, candDir)).toEqual([]);
   }, 180_000);
 });

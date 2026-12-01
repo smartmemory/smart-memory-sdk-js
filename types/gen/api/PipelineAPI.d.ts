@@ -78,9 +78,9 @@ export class PipelineAPI {
     /**
      * Get pipeline state for a specific pipeline and optional run.
      * @param {string} pipelineId
-     * @param {string} [runId]
+     * @param {string|null} [runId]
      */
-    getState(pipelineId: string, runId?: string): Promise<any>;
+    getState(pipelineId: string, runId?: string | null): Promise<any>;
     /**
      * Reset a pipeline, clearing its state.
      * @param {string} pipelineId

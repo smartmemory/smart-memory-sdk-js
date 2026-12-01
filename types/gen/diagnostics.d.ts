@@ -5,8 +5,18 @@ export function remember(value: any): any;
 export function scrubText(text: any): any;
 /** Plain-data copy of `value` with every string scrubbed and every key scrubbed, at any depth (cycles cut). */
 export function scrubValue(value: any): any;
-/** `TypeError`, `APIError 400 validation_error`, `TypeError (ECONNREFUSED)`: class name, status and code only. */
-export function describe(value: any): string;
+/**
+ * `TypeError`, `APIError 400 validation_error`, `TypeError (ECONNREFUSED)`: class name, status and code only.
+ * Every field is read once through `readField` (no getter, `toString` or `Symbol.toPrimitive` of the foreign
+ * value ever runs) and kept only as a primitive that passed its pattern; the joined text is scrubbed again.
+ */
+export function describe(value: any): any;
+/**
+ * The data value of `key` on `value` or its prototype chain, read without running foreign code: a property
+ * descriptor is inspected (an accessor is never called) and anything that throws, including a Proxy trap,
+ * reads as `undefined`. A primitive result cannot change between the check and its use.
+ */
+export function readField(value: any, key: any): any;
 /**
  * The error to throw for a value a transport (`fetchFn`, global fetch, a response reader) threw.
  * An aborted caller signal yields the caller's own reason, untouched; anything else becomes a fresh SDK error

@@ -99,9 +99,9 @@ export class OntologyAPI {
     /**
      * Get a snapshot of a registry (current or specific version).
      * @param {string} registryId
-     * @param {string} [version]
+     * @param {string|null} [version]
      */
-    getSnapshot(registryId: string, version?: string): Promise<any>;
+    getSnapshot(registryId: string, version?: string | null): Promise<any>;
     /**
      * Apply a changeset to create a new version of the registry.
      * @param {string} registryId
@@ -141,9 +141,9 @@ export class OntologyAPI {
     /**
      * Export a registry snapshot.
      * @param {string} registryId
-     * @param {string} [version]
+     * @param {string|null} [version]
      */
-    exportRegistry(registryId: string, version?: string): Promise<any>;
+    exportRegistry(registryId: string, version?: string | null): Promise<any>;
     /**
      * Import data into a registry.
      * @param {string} registryId

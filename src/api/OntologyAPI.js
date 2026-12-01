@@ -110,7 +110,7 @@ export class OntologyAPI {
   /**
    * Get a snapshot of a registry (current or specific version).
    * @param {string} registryId
-   * @param {string} [version]
+   * @param {string|null} [version]
    */
   async getSnapshot(registryId, version = null) {
     let url = `/memory/ontology/registry/${registryId}/snapshot`;
@@ -169,7 +169,7 @@ export class OntologyAPI {
   /**
    * Export a registry snapshot.
    * @param {string} registryId
-   * @param {string} [version]
+   * @param {string|null} [version]
    */
   async exportRegistry(registryId, version = null) {
     let url = `/memory/ontology/registry/${registryId}/export`;
