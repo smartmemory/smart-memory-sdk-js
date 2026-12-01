@@ -1,3 +1,8 @@
+## Unreleased - `ask()` documents the related decisions and notes lists (DEMO-1204-ASK-RELATED-LISTS-1, 2026-12-02)
+
+- `MemoryAPI.ask` passes `answer_lead`, `related_decisions` and `related_notes` (`[{id, text}]`) through from the hosted response; JSDoc and `types/gen/api/MemoryAPI.d.ts` describe them. `answer` is unchanged.
+- test: `tests/unit/api/AskAPI.test.js`.
+
 ## Unreleased
 
 - SDK-JS-NODE-CALLER-1 merge with 2.0.17 (2026-12-02): `BaseAPI.getConditional` (the conditional full-graph GET) goes through the diagnostics door like every other request: an already-aborted signal makes no request, the caller's abort reason leaves by identity (`abort(null)` included), a body that cannot be parsed and a transport error are reported without their text. 304 and ETag behaviour are unchanged. The SDK-JS-NODE-CALLER-1 entries under `2.0.12` below were never published as 2.0.12 and ship with the next version.
