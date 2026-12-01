@@ -41,19 +41,46 @@ export declare class APIError extends Error {
 }
 
 /** The fields the service requires on every enforcement event (`smartmemory/policy/events.py`, `_REQUIRED_EVENT_FIELDS`). */
-export interface PolicyEnforcementEvent {
+/** Where a verdict's rule came from (all six fields required by the service, `smartmemory/policy/events.py`). */
+export interface PolicyVerdictSource {
+  record_id: string;
+  memory_type: string;
+  version: number;
+  content_hash: string;
+  chain_hash: string;
+  workspace_id: string;
+  [key: string]: unknown;
+}
+
+/** One entry of `rules_evaluated` (`rule_id`, `source`, `met` and `predicate_type` required by the service). */
+export interface PolicyVerdict {
+  rule_id: string;
+  source: PolicyVerdictSource;
+  met: boolean;
+  predicate_type: 'deterministic' | 'verified' | 'judged';
+  evidence_digest?: string;
+  [key: string]: unknown;
+}
+
+interface PolicyEnforcementEventBase {
   event_id: string;
-  kind: string;
   run_id: string;
   bundle_id: string;
-  runner: string;
+  runner: 'local' | 'hosted';
   /** ISO 8601 instant. */
   occurred_at: string;
   outcome: string;
-  resolved_by: string;
-  rules_evaluated: Array<Record<string, unknown>>;
+  resolved_by: 'agent' | 'human';
   [key: string]: unknown;
 }
+
+/**
+ * Body of `POST /memory/policy/events`. `guard_transition` and `flow_terminal` need at least one verdict;
+ * `gate_resolution` may carry none (the service's `rules_evaluated_required` check).
+ */
+export type PolicyEnforcementEvent =
+  | (PolicyEnforcementEventBase & { kind: 'guard_transition' | 'flow_terminal'; rules_evaluated: [PolicyVerdict, ...PolicyVerdict[]] })
+  | (PolicyEnforcementEventBase & { kind: 'gate_resolution'; rules_evaluated: PolicyVerdict[] });
 
 /** Reply of `POST /memory/policy/events`. `edges` is the COUNT of source edges, not a list. */
 export interface PolicyEnforcementEventResult {

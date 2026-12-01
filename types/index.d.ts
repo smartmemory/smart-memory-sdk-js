@@ -5,7 +5,7 @@
 import type { BaseAPI } from './core.js';
 
 export type {
-  FetchFn, SmartMemoryClientConfig, RequestSignalOptions, PolicyEnforcementEvent, PolicyEnforcementEventResult,
+  FetchFn, SmartMemoryClientConfig, RequestSignalOptions, PolicyEnforcementEvent, PolicyEnforcementEventResult, PolicyVerdict, PolicyVerdictSource,
   PolicyClient, MemoryCreateParams, MemorySearchParams,
 } from './core.js';
 

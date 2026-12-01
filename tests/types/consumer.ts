@@ -9,11 +9,24 @@ const client = new SmartMemoryClient({ apiKey: 'k', apiBaseUrl: 'http://localhos
 const core: CoreClient = new CoreClient({ apiKey: 'k', apiBaseUrl: () => 'http://localhost' });
 const ac = new AbortController();
 
-// A declaration-valid event carries every field the service requires.
+// A declaration-valid event is one the service's validator accepts (fix r2, delta M2: the same body the proof sends).
 const ev: PolicyEnforcementEvent = {
-  event_id: 'e1', kind: 'guard_transition', run_id: 'r1', bundle_id: 'b1', runner: 'local',
-  occurred_at: '2026-12-01T00:00:00Z', outcome: 'committed', resolved_by: 'agent', rules_evaluated: [],
+  event_id: 'e1', kind: 'guard_transition', run_id: 'r1', bundle_id: 'c'.repeat(64), runner: 'local',
+  occurred_at: '2026-12-01T00:00:00Z', outcome: 'committed', resolved_by: 'agent',
+  rules_evaluated: [{
+    rule_id: 'dec-1#0', met: true, predicate_type: 'judged',
+    source: { record_id: 'dec-1', memory_type: 'decision', version: 2, content_hash: 'a'.repeat(64), chain_hash: 'b'.repeat(64), workspace_id: 'ws' },
+  }],
 };
+
+// The two inputs the service validator rejected in the delta review no longer type-check.
+// @ts-expect-error guard_transition needs at least one verdict
+const emptyRules: PolicyEnforcementEvent = { ...ev, kind: 'guard_transition', rules_evaluated: [] };
+// @ts-expect-error a verdict needs rule_id, source, met and predicate_type
+const blankVerdict: PolicyEnforcementEvent = { ...ev, rules_evaluated: [{}] };
+// @ts-expect-error kind is one of the service's three
+const badKind: PolicyEnforcementEvent = { ...ev, kind: 'other' };
+void emptyRules; void blankVerdict; void badKind;
 
 async function run(): Promise<void> {
   const first = await client.policy.recordEnforcementEvent(ev);
