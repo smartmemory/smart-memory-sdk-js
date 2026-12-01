@@ -48,6 +48,21 @@ describe('MemoryAPI.ask', () => {
     expect(result.decision).toEqual(decision);
   });
 
+  it('passes the related decisions and notes through unchanged', async () => {
+    // DEMO-1204-ASK-RELATED-LISTS-1: the lists sit beside the unchanged answer string.
+    const wire = {
+      answer: 'No decision is recorded on this. Related decisions: "Deviation logging, v1.1" [dec_log]. Related notes: "Visit schedule" [n_visit].',
+      answer_lead: 'No decision is recorded on this.',
+      related_decisions: [{ id: 'dec_log', text: 'Deviation logging, v1.1' }],
+      related_notes: [{ id: 'n_visit', text: 'Visit schedule' }],
+      answer_notice: 'A suggested rule is waiting for confirmation: Weekend visits need sign-off.',
+      used_evidence_ids: ['dec_log', 'n_visit'],
+    };
+    baseAPI.post.mockResolvedValueOnce(wire);
+    const result = await api.ask("What's the visit window on weekends?");
+    expect(result).toEqual(wire);
+  });
+
   it('forwards an explicit limit', async () => {
     await api.ask('who stole it', { limit: 12 });
     expect(baseAPI.post).toHaveBeenCalledWith('/memory/ask', { question: 'who stole it', limit: 12 });

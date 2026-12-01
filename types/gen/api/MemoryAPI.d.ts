@@ -331,12 +331,18 @@ export class MemoryAPI {
      * (empty when none) (BUG-ASK-LIMIT1-SOURCE-NOTE-OUTRANKS-DECISION-1).
      * `lanes_failed` names the search lanes that failed for this answer (`decision-match` when the
      * decision match could not be read); non-empty means the answer may be partial.
+     * `related_decisions` and `related_notes` (hosted, DEMO-1204-ASK-RELATED-LISTS-1) list, as `{id, text}`, the related
+     * decisions and notes the `answer` string quotes when no decision is recorded (`answers.no_decision = strict`), same
+     * order; `answer_lead` is then the opening sentence. Show the lead, then each list one item per line. They are empty
+     * (and `answer_lead` null) on every other answer, and absent from Lite and older servers: show `answer` then.
+     * `answer_notice` (same unit) holds any lines added to the end of `answer` after it was composed (a waiting
+     * suggested rule): show it below the lists.
      *
      * @param {string} question - The natural-language question.
      * @param {Object} [options]
      * @param {number} [options.limit=5] - How many memories to retrieve as evidence (1-50).
      * @param {boolean} [options.reasoning=true] - When false, `reasoning` comes back empty.
-     * @returns {Promise<{answer: string, reasoning: string, evidence: Array<{item_id: string, content: string, memory_type: (string|null), created_at: (string|null)}>, relations: Array<{source: string, type: string, target: string, source_id: string, target_id: string}>, used_evidence_ids: Array<string>, grounded: boolean, decision: ({decision_id: string, content: string, status: string, effective_at: string, replaced: Array<{decision_id: string, content: string, reason: string}>, reason: string, match: string, rationale: string, in_force_on: (string|undefined)}|null), lanes_failed: Array<string>}>}
+     * @returns {Promise<{answer: string, reasoning: string, evidence: Array<{item_id: string, content: string, memory_type: (string|null), created_at: (string|null)}>, relations: Array<{source: string, type: string, target: string, source_id: string, target_id: string}>, used_evidence_ids: Array<string>, grounded: boolean, decision: ({decision_id: string, content: string, status: string, effective_at: string, replaced: Array<{decision_id: string, content: string, reason: string}>, reason: string, match: string, rationale: string, in_force_on: (string|undefined)}|null), lanes_failed: Array<string>, answer_lead: (string|null|undefined), related_decisions: (Array<{id: string, text: string}>|undefined), related_notes: (Array<{id: string, text: string}>|undefined), answer_notice: (string|null|undefined)}>}
      *   Relation rows carry both display labels and graph node ids; combine them as
      *   `${source_id}->${target_id}:${type}` to address the edge in a graph view.
      */
@@ -377,6 +383,16 @@ export class MemoryAPI {
             in_force_on: (string | undefined);
         } | null);
         lanes_failed: Array<string>;
+        answer_lead: (string | null | undefined);
+        related_decisions: (Array<{
+            id: string;
+            text: string;
+        }> | undefined);
+        related_notes: (Array<{
+            id: string;
+            text: string;
+        }> | undefined);
+        answer_notice: (string | null | undefined);
     }>;
     /**
      * Get the complete audit answer for one memory (PLAT-AUDITABLE-MEMORY-1).
