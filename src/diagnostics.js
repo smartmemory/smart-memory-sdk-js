@@ -28,6 +28,11 @@ const BASIC = /(Basic\s+)[A-Za-z0-9+/=]{6,}/g;
 const FIELD = /((?:authorization|proxy-authorization|x-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|client[-_]?secret|password|cookie|set-cookie|token|secret)["']?\s*[:=]\s*["']?)(?!\[redacted\])[^"'\s,;&}\]]+/gi;
 const NAME = /^[A-Za-z][A-Za-z0-9_$]{0,63}$/;
 const CODE = /^(?:[A-Z][A-Z0-9_]{0,39}|[a-z][a-z0-9_]{0,39})$/;
+const MAX_PROTO_DEPTH = 32;
+// The SDK's own copy of the native `DOMException.prototype.name` getter, taken before any caller code runs.
+const DOM_NAME = (() => {
+  try { return Reflect.getOwnPropertyDescriptor(globalThis.DOMException?.prototype ?? {}, 'name')?.get; } catch { return undefined; }
+})();
 
 // ============================================================================
 // 2. Secrets the SDK has seen
@@ -88,22 +93,56 @@ function copy(value, seen) {
 // 4. Allow-only layer (foreign errors)
 // ============================================================================
 
-/** `TypeError`, `APIError 400 validation_error`, `TypeError (ECONNREFUSED)`: class name, status and code only. */
+/**
+ * `TypeError`, `APIError 400 validation_error`, `TypeError (ECONNREFUSED)`: class name, status and code only.
+ * Every field is read once through `readField` (no getter, `toString` or `Symbol.toPrimitive` of the foreign
+ * value ever runs) and kept only as a primitive that passed its pattern; the joined text is scrubbed again.
+ */
 export function describe(value) {
   if (value === null || value === undefined) return 'unknown error';
   if (typeof value !== 'object' && typeof value !== 'function') return typeof value;
-  let name = 'Error';
-  let status;
-  let code;
+  const name = pickName(readName(value)) ?? pickName(readField(readField(value, 'constructor'), 'name')) ?? 'Error';
+  const rawStatus = readField(value, 'status');
+  const status = Number.isInteger(rawStatus) && rawStatus > 0 && rawStatus < 1000 ? rawStatus : undefined;
+  const code = pickCode(readField(value, 'code')) ?? pickCode(readField(readField(value, 'cause'), 'code'));
+  const parts = [name];
+  if (status !== undefined) parts.push(String(status));
+  if (code) parts.push(status !== undefined ? code : `(${code})`);
+  return scrubText(parts.join(' '));
+}
+
+/**
+ * The data value of `key` on `value` or its prototype chain, read without running foreign code: a property
+ * descriptor is inspected (an accessor is never called) and anything that throws, including a Proxy trap,
+ * reads as `undefined`. A primitive result cannot change between the check and its use.
+ */
+export function readField(value, key) {
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return undefined;
   try {
-    name = NAME.test(value.name) ? value.name : (NAME.test(value.constructor?.name) ? value.constructor.name : 'Error');
-    status = Number.isInteger(value.status) && value.status >= 0 && value.status < 1000 ? value.status : undefined;
-    code = pickCode(value.code) ?? pickCode(value.cause?.code);
-  } catch { /* a throwing getter describes as a plain Error */ }
-  const parts = [scrubText(name)];
-  if (status !== undefined && status !== 0) parts.push(String(status));
-  if (code) parts.push(status !== undefined && status !== 0 ? code : `(${code})`);
-  return parts.join(' ');
+    let target = value;
+    for (let depth = 0; target && depth < MAX_PROTO_DEPTH; depth += 1) {
+      const desc = Reflect.getOwnPropertyDescriptor(target, key);
+      if (desc) return 'value' in desc ? desc.value : undefined;
+      target = Reflect.getPrototypeOf(target);
+    }
+  } catch { /* a throwing Proxy trap reads as absent */ }
+  return undefined;
+}
+
+/**
+ * The class name of `value`. A platform `DOMException` keeps its name behind a native accessor, read here by the
+ * SDK's own copy of that accessor (a brand check: it throws for anything that is not a real DOMException, so no
+ * foreign getter runs); everything else gives its `name` data property.
+ */
+function readName(value) {
+  if (DOM_NAME) {
+    try { return DOM_NAME.call(value); } catch { /* not a platform DOMException */ }
+  }
+  return readField(value, 'name');
+}
+
+function pickName(name) {
+  return typeof name === 'string' && NAME.test(name) ? name : undefined;
 }
 
 function pickCode(code) {
@@ -122,12 +161,11 @@ function pickCode(code) {
  */
 export function transportFailure(value, signal) {
   if (signal?.aborted) return signal.reason !== undefined ? signal.reason : new DOMException('Request aborted', 'AbortError');
-  let name;
-  try { name = value?.name; } catch { name = undefined; }
+  const name = readName(value);
   if (name === 'AbortError') return new DOMException('Request aborted by the transport', 'AbortError');
   if (name === 'TimeoutError') return new DOMException('Request timed out in the transport', 'TimeoutError');
   const error = new TypeError(`Network request failed: ${describe(value)}`);
-  const code = (() => { try { return pickCode(value?.code) ?? pickCode(value?.cause?.code); } catch { return undefined; } })();
+  const code = pickCode(readField(value, 'code')) ?? pickCode(readField(readField(value, 'cause'), 'code'));
   if (code) error.code = code;
   transportFailures.add(error);
   return error;
@@ -135,7 +173,7 @@ export function transportFailure(value, signal) {
 
 /** The SDK-authored summary of a failure: a `transportFailure` keeps its own message, anything else is described. */
 export function summary(value) {
-  return value && typeof value === 'object' && transportFailures.has(value) ? value.message : describe(value);
+  return value && typeof value === 'object' && transportFailures.has(value) ? scrubText(value.message) : describe(value);
 }
 
 /** Run `call` (a transport or body read); a throw, sync or async, leaves as `transportFailure(thrown, signal)`. */
@@ -162,6 +200,6 @@ export function error(message, ...cause) {
 }
 
 function line(message, cause) {
-  const text = scrubText(String(message));
+  const text = typeof message === 'string' ? scrubText(message) : describe(message); // a foreign value is never coerced
   return cause.length ? `${text}: ${describe(cause[0])}` : text;
 }

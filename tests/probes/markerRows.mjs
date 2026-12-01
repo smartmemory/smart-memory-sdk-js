@@ -79,6 +79,12 @@ export function rows(entry) {
     auth.currentToken = MARK;
     return auth;
   };
+  // The reviewer's delta 3 H1 probe: the name reads as `Error` once, then as the live Authorization header.
+  const statefulThrow = (_url, init) => {
+    const credential = new Headers(init?.headers).get('authorization');
+    let calls = 0;
+    throw { name: { toString: () => (calls++ ? credential : 'Error') } }; // eslint-disable-line no-throw-literal
+  };
   const echoThrow = (_url, init) => { throw new Error(`transport failed, headers=${headerDump(init)} body=${init?.body}`); };
   return {
     'H1.0 search, transport throws an ordinary Error with the headers': () =>
@@ -132,6 +138,18 @@ export function rows(entry) {
       caught(client((_u, init) => jsonResponse(400, { detail: `rejected ${headerDump(init)}` })).memories.search('x')),
     'R2.3 save retry exhausted on transport loss with the headers in the error': () =>
       caught(client(echoThrow).memories.create({ content: 'x', usePipeline: false, idempotencyKey: 'probe-key-2' })),
+    'R4.1 search, transport throws a stateful name that answers the request Authorization header (delta 3 H1)': () =>
+      caught(client(statefulThrow).memories.search('x')),
+    'R4.2 createAuthFetch trusted request, stateful name with the Authorization header (delta 3 H1)': () => {
+      const auth = new AuthCore({ apiBaseUrl: BASE, apiKey: MARK, storage: 'memory' });
+      return caught(entry.fetch.createAuthFetch(auth, { fetchFn: statefulThrow })(`${BASE}/memory/search`));
+    },
+    'R4.3 search, name, code and cause.code getters and Symbol.toPrimitive carry the header': () =>
+      caught(client((_u, init) => {
+        const credential = new Headers(init?.headers).get('authorization');
+        const value = { name: { [Symbol.toPrimitive]: () => credential }, cause: { code: { toString: () => credential } } };
+        throw Object.defineProperty(value, 'code', { get: () => credential });
+      }).memories.search('x')),
   };
 }
 
