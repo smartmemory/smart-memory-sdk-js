@@ -34,6 +34,7 @@ export class TokenManager {
     this._memory = { access: null, refresh: null, user: null, tenant: null, workspace: null };
   }
 
+  /** @returns {string | null} */
   getAccessToken() {
     if (this.storageType === 'memory') return diag.remember(this._memory.access);
     return diag.remember(this._getFromStorage(this.keys.access, LEGACY_KEYS.access));
@@ -48,6 +49,7 @@ export class TokenManager {
     this._setInStorage(this.keys.access, token);
   }
 
+  /** @returns {string | null} */
   getRefreshToken() {
     if (this.storageType === 'memory') return diag.remember(this._memory.refresh);
     return diag.remember(this._getFromStorage(this.keys.refresh, LEGACY_KEYS.refresh));
@@ -95,11 +97,13 @@ export class TokenManager {
     this._setInStorage(this.keys.tenant, normalized);
   }
 
+  /** @returns {string | null} */
   getWorkspaceId() {
     if (this.storageType === 'memory') return this._memory.workspace;
     return this._normalizeId(this._getFromStorage(this.keys.workspace, this.workspaceAliases));
   }
 
+  /** @param {string | null | undefined} workspaceId Pass `null` to clear it. */
   setWorkspaceId(workspaceId) {
     const normalized = this._normalizeId(workspaceId);
     if (this.storageType === 'memory') {
@@ -109,10 +113,12 @@ export class TokenManager {
     this._setInStorage(this.keys.workspace, normalized);
   }
 
+  /** @returns {string | null} */
   getTeamId() {
     return this.getWorkspaceId();
   }
 
+  /** @param {string | null | undefined} teamId */
   setTeamId(teamId) {
     this.setWorkspaceId(teamId);
   }

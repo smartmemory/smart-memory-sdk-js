@@ -185,8 +185,8 @@ export class VectorAPI {
    * @param {string} [params.collection]
    * @param {AbortSignal} [params.signal]
    * @returns {Promise<{ method: string, dims: number, space: VectorSpaceRef, points: Object[],
-   *   total: number|null (null when withheld), sampled: boolean|null (null when total is withheld), limit: number, explained_variance: number[]|null,
-   *   warnings: string[], cached: boolean }>}
+   *   total: number|null, sampled: boolean|null, limit: number, explained_variance: number[]|null,
+   *   warnings: string[], cached: boolean }>} `total` is null when withheld; `sampled` is null when `total` is.
    */
   async projection({ dims, method, limit, collection, signal } = {}) {
     const qs = new URLSearchParams(

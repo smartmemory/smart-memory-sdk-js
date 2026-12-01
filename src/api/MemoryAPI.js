@@ -399,7 +399,10 @@ export class MemoryAPI {
    * Each result carries RerankEvidence (including expertise buckets and citation modes).
    * hopStrategy: consensus follows entities several top results agree on; relevance follows
    * best-result entities and one-off bridges; semantic asks an LLM. Omitted preserves core default.
-   * since/until: ISO strings or Dates bounding created_at in [since, until), independent of asOfDate. */
+   * since/until: ISO strings or Dates bounding created_at in [since, until), independent of asOfDate.
+   * @param {any} query Search text (TypeScript reads only this last comment block, so the tags are repeated here).
+   * @param {import('../../types/wire.js').MemorySearchParams} [options] Typed copy of the options above, `signal` included.
+   */
   async search(query, { topK = 5, enableHybrid = true, memoryType = null, expertise = false, cite = false, decompose = false, multiHop = false, maxHops = 3, budgetMs = 1500, semanticHops = false, includeReference = false, includeConsolidated = false, consolidationFirst = false, asOfDate = null, asOfStrict = false, failIfConflicted = false, includeSuperseded = false, includeRetracted = false, includeArchived = false, excludeSpeculative = false, since = null, until = null, hopStrategy = null, channelWeights = null, reranker = null, metadataFilter = null, businessScope = null, validAt = null, signal, ...unknownOptions } = {}) {
     const body = { query, top_k: topK, enable_hybrid: enableHybrid };
     if (failIfConflicted) body.fail_if_conflicted = failIfConflicted;

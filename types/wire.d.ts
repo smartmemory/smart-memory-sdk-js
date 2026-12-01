@@ -1,0 +1,153 @@
+// Hand-written request and reply types for `@smartmemory/sdk-js` (SDK-JS-NODE-CALLER-1). The class and function
+// declarations under `types/gen/` are generated from the `src` JSDoc by `scripts/build-types.mjs`; the JSDoc names the
+// types below. The two augmentations at the end add fields the runtime sets outside the class bodies, where the
+// declaration generator cannot see them.
+
+/** Replacement for `fetch`, used for every request the client makes. */
+export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface SmartMemoryClientConfig {
+  /** API base URL, or a zero-arg function returning the current one. */
+  apiBaseUrl: string | (() => string);
+  /** Static API key. Selects `apiKey` mode (no token refresh). */
+  apiKey?: string;
+  mode?: 'apiKey' | 'sso' | 'token' | (string & {});
+  /** Where tokens and the workspace id live. Servers use `'memory'`. */
+  storage?: 'localStorage' | 'sessionStorage' | 'memory' | (string & {});
+  useCookieAuth?: boolean;
+  endpoints?: Record<string, string>;
+  tokenKeys?: Record<string, string>;
+  /** Replaces global `fetch` for every request. */
+  fetchFn?: FetchFn;
+  [key: string]: unknown;
+}
+
+/** Options accepted as the trailing argument of a cancellable call. */
+export interface RequestSignalOptions {
+  /** Cancels the request. An aborted call rejects with the original `AbortError`, not an `APIError`. */
+  signal?: AbortSignal;
+}
+
+/** Where a verdict's rule came from (all six fields required by the service, `smartmemory/policy/events.py`). */
+export interface PolicyVerdictSource {
+  record_id: string;
+  memory_type: string;
+  version: number;
+  content_hash: string;
+  chain_hash: string;
+  workspace_id: string;
+  [key: string]: unknown;
+}
+
+/** One entry of `rules_evaluated` (`rule_id`, `source`, `met` and `predicate_type` required by the service). */
+export interface PolicyVerdict {
+  rule_id: string;
+  source: PolicyVerdictSource;
+  met: boolean;
+  predicate_type: 'deterministic' | 'verified' | 'judged';
+  evidence_digest?: string;
+  [key: string]: unknown;
+}
+
+interface PolicyEnforcementEventBase {
+  event_id: string;
+  run_id: string;
+  bundle_id: string;
+  runner: 'local' | 'hosted';
+  /** ISO 8601 instant. */
+  occurred_at: string;
+  outcome: string;
+  resolved_by: 'agent' | 'human';
+  [key: string]: unknown;
+}
+
+/**
+ * Body of `POST /memory/policy/events`. `guard_transition` and `flow_terminal` need at least one verdict;
+ * `gate_resolution` may carry none (the service's `rules_evaluated_required` check).
+ */
+export type PolicyEnforcementEvent =
+  | (PolicyEnforcementEventBase & { kind: 'guard_transition' | 'flow_terminal'; rules_evaluated: [PolicyVerdict, ...PolicyVerdict[]] })
+  | (PolicyEnforcementEventBase & { kind: 'gate_resolution'; rules_evaluated: PolicyVerdict[] });
+
+/** Reply of `POST /memory/policy/events`. `edges` is the COUNT of source edges, not a list. */
+export interface PolicyEnforcementEventResult {
+  event_id: string;
+  item_id: string;
+  version: number | null;
+  chain_hash: string | null;
+  /** `true` on first record, `false` on an idempotent replay of the same event. */
+  created: boolean;
+  edges: number;
+  event_digest: string;
+  missing_sources: string[];
+  /** Present (`'unlinked'`) when every cited source is missing. */
+  outcome_integrity?: 'unlinked';
+  [key: string]: unknown;
+}
+
+export interface MemoryCreateParams extends RequestSignalOptions {
+  content: string;
+  memoryType?: string;
+  metadata?: Record<string, unknown> | null;
+  usePipeline?: boolean;
+  profileName?: string | null;
+  conversationContext?: Record<string, unknown> | null;
+  embed?: boolean | null;
+  extractDecisions?: boolean | null;
+  /** 1-128 chars of `[A-Za-z0-9._:-]`. Minted when omitted. */
+  idempotencyKey?: string;
+}
+
+export interface MemorySearchParams extends RequestSignalOptions {
+  topK?: number;
+  enableHybrid?: boolean;
+  memoryType?: string | null;
+  expertise?: boolean;
+  cite?: boolean;
+  decompose?: boolean;
+  multiHop?: boolean;
+  maxHops?: number;
+  budgetMs?: number;
+  semanticHops?: boolean;
+  includeReference?: boolean;
+  includeConsolidated?: boolean;
+  consolidationFirst?: boolean;
+  asOfDate?: string | Date | null;
+  asOfStrict?: boolean;
+  failIfConflicted?: boolean;
+  includeSuperseded?: boolean;
+  includeRetracted?: boolean;
+  includeArchived?: boolean;
+  excludeSpeculative?: boolean;
+  since?: string | Date | null;
+  until?: string | Date | null;
+  hopStrategy?: string | null;
+  channelWeights?: Record<string, number> | null;
+  reranker?: string | null;
+  metadataFilter?: Record<string, unknown> | null;
+  businessScope?: unknown;
+  validAt?: string | Date | null;
+}
+
+// ---- Fields set outside the class bodies ----------------------------------------------------------------------
+
+declare module './gen/errors/APIError.js' {
+  interface APIError {
+    /** Set on a failed save: reuse it for an explicit retry. */
+    idempotencyKey?: string;
+    /** Seconds-form `Retry-After` of a 429 or 503, in milliseconds. */
+    retryAfterMs?: number;
+  }
+}
+
+declare module './gen/api/receipt.js' {
+  /** Wire fields are copied as sent (`run_id`, `status_url`, ...); a legacy receipt carries `null` for both. */
+  interface SaveReceipt {
+    run_id?: string | null;
+    status_url?: string | null;
+    [key: string]: any;
+  }
+}
+
+// Keeps the helper interface above out of the module's exports.
+export {};

@@ -40,6 +40,13 @@ export const CLERK_APPEARANCE = {
   },
 };
 
+/**
+ * @param {(options?: { skipCache?: boolean }) => string | null | undefined | Promise<string | null | undefined>} getToken
+ *   Clerk's `getToken`; a synchronous one is accepted too.
+ * @param {number} [attempts]
+ * @param {number} [delayMs]
+ * @returns {Promise<string | null | undefined>}
+ */
 export async function getClerkTokenWithRetry(getToken, attempts = 8, delayMs = 300) {
   for (let i = 0; i < attempts; i += 1) {
     let token = null;
@@ -56,6 +63,10 @@ export async function getClerkTokenWithRetry(getToken, attempts = 8, delayMs = 3
   return null;
 }
 
+/**
+ * @param {{ apiBaseUrl: string, getToken: (options?: { skipCache?: boolean }) => string | null | undefined | Promise<string | null | undefined> }} options
+ * @returns {Promise<{ response: Response, accessToken: string | null, workspaceId: string | null, teamId: string | null }>}
+ */
 export async function exchangeClerkSession({
   apiBaseUrl,
   getToken,

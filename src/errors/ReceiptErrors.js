@@ -15,6 +15,11 @@ import { APIError } from './APIError.js';
  * undecoded body.
  */
 export class UnsupportedReceiptError extends APIError {
+  /**
+   * @param {string} message
+   * @param {string} code
+   * @param {{ run_id?: string | null, status_url?: string | null, field?: string | null, value?: any, raw?: any }} [options]
+   */
   constructor(message, code, { run_id = null, status_url = null, field = null, value = null, raw = null } = {}) {
     super(message, 0, code);
     this.name = 'UnsupportedReceiptError';
@@ -34,6 +39,11 @@ export class UnsupportedReceiptError extends APIError {
  * with a new key). Never retried automatically.
  */
 export class AdmissionConflictError extends APIError {
+  /**
+   * @param {string} message
+   * @param {string} code
+   * @param {{ status?: number, detail?: unknown, expectedRevision?: string | number | null, currentRevision?: string | number | null }} [options]
+   */
   constructor(message, code, { status = 409, detail = null, expectedRevision = null, currentRevision = null } = {}) {
     super(message, status, detail);
     this.name = 'AdmissionConflictError';
@@ -66,6 +76,11 @@ export const STAGE_CHAIN_CODES = Object.freeze([
  * is never overwritten by these codes.
  */
 export class StageChainError extends APIError {
+  /**
+   * @param {string} message
+   * @param {string} code
+   * @param {{ status?: number, detail?: unknown, run_id?: string | null, retryable?: boolean }} [options]
+   */
   constructor(message, code, { status = 0, detail = null, run_id = null, retryable = false } = {}) {
     super(message, status, detail);
     this.name = 'StageChainError';

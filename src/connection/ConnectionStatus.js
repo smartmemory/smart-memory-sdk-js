@@ -5,6 +5,7 @@ export class ConnectionStatus {
   #issues = new Map();
   #signedOut = false;
   #signOutReason = null;
+  /** @returns {import('../../types/connection.js').ConnectionSnapshot} */
   get snapshot() {
     return Object.freeze({
       status: this.#signedOut ? 'signed_out' : this.#issues.size ? 'reconnecting' : 'connected',

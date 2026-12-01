@@ -52,6 +52,7 @@
   },
   "scripts": {
     "build": "vite build",
+    "build:types": "node scripts/build-types.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
