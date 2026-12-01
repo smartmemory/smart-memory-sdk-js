@@ -1,4 +1,13 @@
-## Unreleased
+## 2.0.17
+
+### Every package carries core's version again (OPS-RELEASE-SYNC-VERSIONS-1, 2026-12-01)
+
+- `sync-core.yml` runs again on core's `core-released` dispatch and only commits the version (VERSION, package.json, CHANGELOG heading); the npm publish dispatch it had is removed. New `scripts/check-version.sh` refuses a version that differs from core's; `publish.yml` runs it before publishing (skipped with a warning on a reconciliation override).
+- Review fixes: `sync-core.yml` always works on `main` (a run from another branch may only dry-run) and pushes exactly one version commit; `publish.yml` checks a reconciliation override too (it must be a released core version and the ref must carry it).
+- New `scripts/check-workflow-triggers.sh`: fails if a deploy or publish workflow has any trigger other than `workflow_dispatch`, or another workflow calls or dispatches one; `sync-core.yml` runs it on `main` before its push.
+
+### Changes
+- GRAPH-REFRESH-NOT-FULL-1 (2026-12-01): `GraphAPI.getFullGraph(limit, { conditional })` keeps the last body and its ETag per path and sends `If-None-Match`. On `304 Not Modified` it resolves to the kept body, the same object as last time, so `result === previous` means nothing changed (treat results as read-only). `{ conditional: false }` is a plain GET. New `BaseAPI.getConditional(endpoint, { etag })` resolves `{ notModified, body, etag }`. Test: `tests/unit/api/GraphFullConditional.test.js`.
 
 - BUG-ASK-LIMIT1-SOURCE-NOTE-OUTRANKS-DECISION-1 (2026-12-01): `MemoryAPI.ask` documents `decision.in_force_on` and `decision.rationale`. On a question about one day the decision is the one in force on that day, which may have been replaced since (`status` may be `superseded`); `in_force_on` is absent on any other question. The response is returned unchanged. Test: `tests/unit/api/AskAPI.test.js`.
 - UX-EFFECTS-ALL-DECISIONS-VIEW-1 (2026-12-01): `DecisionAPI.getDecisionMap({ limit })` reads `GET /memory/decisions/effects/map`; types `DecisionMap`, `MapInfo`, node `area`, edge kinds `contradicts` and `scoped` (on the new `MapEdge`, so the per-decision edge union of 2.0.11 is unchanged).

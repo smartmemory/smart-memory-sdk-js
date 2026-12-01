@@ -41,6 +41,11 @@
 export class GraphAPI {
   constructor(baseAPI) {
     this.api = baseAPI;
+    /**
+     * GRAPH-REFRESH-NOT-FULL-1: the last full-graph body per request path, with its ETag.
+     * @private @type {Map<string, {etag: string, body: any}>}
+     */
+    this._fullGraphCache = new Map();
   }
 
   /**
@@ -92,14 +97,35 @@ export class GraphAPI {
 
   /**
    * Fetch the full knowledge graph.
+   *
+   * Conditional by default (GRAPH-REFRESH-NOT-FULL-1): the client keeps the last body and its ETag and sends
+   * `If-None-Match`; on `304 Not Modified` it resolves to that kept body, the same object as last time, so
+   * `result === previous` tells a caller nothing changed. Pass `{ conditional: false }` for a plain GET.
+   * Callers must treat the result as read-only (it may be shared with the next call).
    * @param {number} [limit] - Optional client hint; backend enforces hard cap.
-   * @param {{ signal?: AbortSignal }} [options]
+   * @param {{ signal?: AbortSignal, conditional?: boolean }} [options]
    */
   async getFullGraph(limit, options = {}) {
-    if (limit == null) {
-      return this.api.get('/memory/graph/full', options);
+    const path = limit == null ? '/memory/graph/full' : `/memory/graph/full?limit=${encodeURIComponent(limit)}`;
+    if (options.conditional === false || typeof this.api.getConditional !== 'function') {
+      const { conditional: _ignored, ...rest } = options;
+      return this.api.get(path, rest);
     }
-    return this.api.get(`/memory/graph/full?limit=${encodeURIComponent(limit)}`, options);
+    // GRAPH-REFRESH-NOT-FULL-1: send back the ETag of the last body for this path. The service's ETag is the
+    // hash of the exact body it would send this caller now, so a 304 means the kept body IS the current graph;
+    // it is returned as the SAME object, so a caller can skip re-processing with an identity check. Workspace
+    // switches need no key: a different workspace's body has a different hash, so it is a 200, never a 304.
+    const { conditional: _ignored, ...rest } = options;
+    const kept = this._fullGraphCache.get(path);
+    const result = await this.api.getConditional(path, { ...rest, etag: kept?.etag || null });
+    if (result.notModified && kept) return kept.body;
+    if (result.notModified) {
+      // A 304 with nothing kept (cache cleared meanwhile) cannot be answered from here: ask again without a tag.
+      return this.api.get(path, rest);
+    }
+    if (result.etag) this._fullGraphCache.set(path, { etag: result.etag, body: result.body });
+    else this._fullGraphCache.delete(path);
+    return result.body;
   }
 
   /**
