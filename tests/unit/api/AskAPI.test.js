@@ -55,6 +55,7 @@ describe('MemoryAPI.ask', () => {
       answer_lead: 'No decision is recorded on this.',
       related_decisions: [{ id: 'dec_log', text: 'Deviation logging, v1.1' }],
       related_notes: [{ id: 'n_visit', text: 'Visit schedule' }],
+      answer_notice: 'A suggested rule is waiting for confirmation: Weekend visits need sign-off.',
       used_evidence_ids: ['dec_log', 'n_visit'],
     };
     baseAPI.post.mockResolvedValueOnce(wire);

@@ -2,6 +2,7 @@
 
 - `MemoryAPI.ask` passes `answer_lead`, `related_decisions` and `related_notes` (`[{id, text}]`) through from the hosted response; JSDoc and `types/gen/api/MemoryAPI.d.ts` describe them. `answer` is unchanged.
 - test: `tests/unit/api/AskAPI.test.js`.
+- fix r1: `answer_notice` (lines appended to `answer` after composition) is documented and typed.
 
 ## Unreleased
 
