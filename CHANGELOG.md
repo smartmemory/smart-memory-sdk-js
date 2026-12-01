@@ -1,3 +1,7 @@
+## Unreleased - Every package carries core's version again (OPS-RELEASE-SYNC-VERSIONS-1, 2026-12-01)
+
+- `sync-core.yml` runs again on core's `core-released` dispatch and only commits the version (VERSION, package.json, CHANGELOG heading); the npm publish dispatch it had is removed. New `scripts/check-version.sh` refuses a version that differs from core's; `publish.yml` runs it before publishing (skipped with a warning on a reconciliation override).
+
 ## Unreleased
 
 - BUG-ASK-LIMIT1-SOURCE-NOTE-OUTRANKS-DECISION-1 (2026-12-01): `MemoryAPI.ask` documents `decision.in_force_on` and `decision.rationale`. On a question about one day the decision is the one in force on that day, which may have been replaced since (`status` may be `superseded`); `in_force_on` is absent on any other question. The response is returned unchanged. Test: `tests/unit/api/AskAPI.test.js`.
