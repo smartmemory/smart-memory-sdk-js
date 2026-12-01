@@ -47,6 +47,9 @@
     "types",
     "LICENSE"
   ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "vite build",
     "test": "vitest run",

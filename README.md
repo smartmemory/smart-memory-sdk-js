@@ -48,7 +48,7 @@ await client.memories.awaitReceipt(receipt); // the save is a receipt, wait for 
 const results = await client.memories.search('contact preference', { topK: 5 });
 ```
 
-Types ship with the package (`types/core.d.ts`, for `@smartmemory/sdk-js` and `@smartmemory/sdk-js/core`). `policy.recordEnforcementEvent(event, { signal })`, `memories.search(query, { signal })` and `memories.create({ ..., signal })` take an optional `AbortSignal`; an aborted call rejects with the original `AbortError` and makes no request when already aborted.
+Types ship with the package (`types/index.d.ts` for `@smartmemory/sdk-js`, `types/core.d.ts` for `@smartmemory/sdk-js/core`). `policy.recordEnforcementEvent(event, { signal })`, `memories.search(query, { signal })` and `memories.create({ ..., signal })` (or `memories.create(params, { signal })`) take an optional `AbortSignal`. An aborted call rejects with the signal's own reason (an `AbortError` by default), ends a pending retry wait at once, and makes no request when already aborted. Error messages and logs never contain the API key.
 
 ### SSO Mode (browser apps, Clerk-backed)
 
