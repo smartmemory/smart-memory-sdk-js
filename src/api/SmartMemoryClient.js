@@ -124,18 +124,26 @@ export class SmartMemoryClient {
    * @param {Object} [options]
    * @param {boolean} [options.background=false] Answer at once with `{ run_id, status, total, deadline_at }` (HTTP
    *   202) and write in the background; read progress and the result with `okfImportJob(run_id)`.
+   * @param {boolean} [options.carryLoosenedSettings=false] Carry the file's settings that loosen (for example
+   *   `review.supersession = retire`) into this workspace (IMPORT-CARRY-LOOSENED-SETTINGS-1). Honoured only for an API
+   *   key with the `admin:settings` scope importing an export of its own account; otherwise each such setting is named
+   *   in `settings.not_applied` with the reason, and `settings.carry_loosened` says whether it was honoured.
    * @returns {Promise<{ imported: number, failed: number, workspace_id: string, created: number, merged: number,
    *   links_added: number, replacements_restored: number, replacements_not_restored: number, warnings: string[],
    *   vectors_in_file?: number, vectors_reused?: number, vectors_refused?: Object<string, number>,
    *   vectors_sampled?: number } | { run_id: string, status: string, total: number, deadline_at: number }>}
    */
-  async importOkf(archive, { background = false } = {}) {
+  async importOkf(archive, { background = false, carryLoosenedSettings = false } = {}) {
     const bundle = archive instanceof Blob
       ? archive
       : new Blob([archive], { type: 'application/gzip' });
     const formData = new FormData();
     formData.append('file', bundle, 'smartmemory-okf-import.tar.gz');
-    return this._api.postForm(`/memory/okf/import${background ? '?background=true' : ''}`, formData);
+    const query = new URLSearchParams();
+    if (background) query.set('background', 'true');
+    if (carryLoosenedSettings) query.set('carry_loosened_settings', 'true');
+    const qs = query.toString();
+    return this._api.postForm(`/memory/okf/import${qs ? `?${qs}` : ''}`, formData);
   }
 
   /**

@@ -1,3 +1,7 @@
+## Unreleased
+
+- IMPORT-CARRY-LOOSENED-SETTINGS-1 (2026-12-02): `importOkf(archive, { carryLoosenedSettings: true })` sends `carry_loosened_settings=true`. The server honours it only for an API key with the `admin:settings` scope importing an export of its own account; otherwise each loosening setting stays named in `settings.not_applied` with the reason. `settings.carry_loosened` reports `{ requested, honoured, why_not }`. Off by default. Test: `tests/unit/api/OkfPortability.test.js`.
+
 ## 2.0.17
 
 ### Every package carries core's version again (OPS-RELEASE-SYNC-VERSIONS-1, 2026-12-01)
