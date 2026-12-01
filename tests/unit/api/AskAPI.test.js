@@ -30,6 +30,24 @@ describe('MemoryAPI.ask', () => {
     });
   });
 
+  it('returns a dated decision block with its day unchanged', async () => {
+    // BUG-ASK-LIMIT1-SOURCE-NOTE-OUTRANKS-DECISION-1: the decision in force on the asked day, replaced since.
+    const decision = {
+      decision_id: 'd_cap30',
+      content: 'Enrolment cap of 30 per site.',
+      status: 'superseded',
+      effective_at: '2025-12-03',
+      replaced: [],
+      reason: '',
+      match: 'meaning',
+      rationale: '',
+      in_force_on: '2026-01-01',
+    };
+    baseAPI.post.mockResolvedValueOnce({ answer: 'The cap was 30.', decision });
+    const result = await api.ask('What was our enrolment cap on 1 January 2026?');
+    expect(result.decision).toEqual(decision);
+  });
+
   it('forwards an explicit limit', async () => {
     await api.ask('who stole it', { limit: 12 });
     expect(baseAPI.post).toHaveBeenCalledWith('/memory/ask', { question: 'who stole it', limit: 12 });

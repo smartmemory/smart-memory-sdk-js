@@ -471,6 +471,10 @@ export class MemoryAPI {
    * `decision` (hosted, SAME-ANSWER-U4) is the current decision that matches the question, built from
    * the stored record: the rule verbatim, the rules it replaced and the recorded reason. It is also
    * evidence item 1. It is null when no current decision matches; show it above the prose when set.
+   * On a question about one day ("on 1 January 2026") it is the decision in force on that day, which may
+   * have been replaced since: `in_force_on` is that day (YYYY-MM-DD) and `status` may be `superseded`;
+   * `in_force_on` is absent on any other question. `rationale` is the decision's recorded rationale
+   * (empty when none) (BUG-ASK-LIMIT1-SOURCE-NOTE-OUTRANKS-DECISION-1).
    * `lanes_failed` names the search lanes that failed for this answer (`decision-match` when the
    * decision match could not be read); non-empty means the answer may be partial.
    *
@@ -478,7 +482,7 @@ export class MemoryAPI {
    * @param {Object} [options]
    * @param {number} [options.limit=5] - How many memories to retrieve as evidence (1-50).
    * @param {boolean} [options.reasoning=true] - When false, `reasoning` comes back empty.
-   * @returns {Promise<{answer: string, reasoning: string, evidence: Array<{item_id: string, content: string, memory_type: (string|null), created_at: (string|null)}>, relations: Array<{source: string, type: string, target: string, source_id: string, target_id: string}>, used_evidence_ids: Array<string>, grounded: boolean, decision: ({decision_id: string, content: string, status: string, effective_at: string, replaced: Array<{decision_id: string, content: string, reason: string}>, reason: string, match: string}|null), lanes_failed: Array<string>}>}
+   * @returns {Promise<{answer: string, reasoning: string, evidence: Array<{item_id: string, content: string, memory_type: (string|null), created_at: (string|null)}>, relations: Array<{source: string, type: string, target: string, source_id: string, target_id: string}>, used_evidence_ids: Array<string>, grounded: boolean, decision: ({decision_id: string, content: string, status: string, effective_at: string, replaced: Array<{decision_id: string, content: string, reason: string}>, reason: string, match: string, rationale: string, in_force_on: (string|undefined)}|null), lanes_failed: Array<string>}>}
    *   Relation rows carry both display labels and graph node ids; combine them as
    *   `${source_id}->${target_id}:${type}` to address the edge in a graph view.
    */
