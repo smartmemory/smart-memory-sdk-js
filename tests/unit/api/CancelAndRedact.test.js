@@ -67,6 +67,29 @@ describe('cancellation (SDK-JS-NODE-CALLER-1 fix r1, MEDIUM 3 and 4, LOW 1)', ()
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  it('fix r2 (delta M3): a frozen caller reason during a Retry-After wait is rejected as is, never replaced', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 503, headers: { 'content-type': 'application/json', 'retry-after': '1' } }));
+    const client = make(fetchFn);
+    const ac = new AbortController();
+    const reason = Object.freeze(new Error('deadline'));
+    setTimeout(() => ac.abort(reason), 5);
+    const failure = await client.memories.create({ content: 'x', usePipeline: false, signal: ac.signal }).catch(e => e);
+    expect(failure).toBe(reason);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('fix r2 (delta LOW 1): create without global Web Crypto still mints a key from node:crypto and sends once', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('crypto', undefined);
+    const fetchFn = vi.fn(async () => ok({ id: 'mem_1', status: 'created' }));
+    const client = make(fetchFn);
+    const receipt = await client.memories.create({ content: 'x', usePipeline: false });
+    expect(receipt.item_id).toBe('mem_1');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body).idempotency_key).toMatch(/^sm2_[0-9a-f-]{36}$/);
+  });
+
   it('an already-aborted create needs no secure random source (checked before the key is minted)', async () => {
     vi.stubGlobal('crypto', undefined);
     const fetchFn = vi.fn();

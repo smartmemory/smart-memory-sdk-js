@@ -8,9 +8,10 @@ const apiKey = process.env.SMARTMEMORY_API_KEY;
 if (!apiKey || !base) { console.error('usage: SMARTMEMORY_API_KEY=<key> SMARTMEMORY_WORKSPACE_ID=<ws> node real-use.mjs <apiBaseUrl>'); process.exit(2); }
 const client = new SmartMemoryClient({ apiKey, apiBaseUrl: base, storage: 'memory', fetchFn });
 client.setWorkspaceId(ws);
-const out = {}; const text = 'SDKJS-NOTE-1 the vendor contract renews on 2027-03-01';
+const out = {}; let submittedEventId; const text = 'SDKJS-NOTE-1 the vendor contract renews on 2027-03-01';
 try {
   const ev = { event_id: `sdkjs-${Date.now()}:ledger-1`, kind: 'guard_transition', run_id: 'sdkjs-run-1', bundle_id: 'c'.repeat(64), runner: 'local', occurred_at: new Date().toISOString(), outcome: 'committed', resolved_by: 'agent', rules_evaluated: [{ rule_id: 'dec-1#0', source: { record_id: 'dec-1', memory_type: 'decision', version: 2, content_hash: 'a'.repeat(64), chain_hash: 'b'.repeat(64), workspace_id: ws }, met: true, predicate_type: 'judged' }] };
+  submittedEventId = ev.event_id;
   const r1 = await client.policy.recordEnforcementEvent(ev); out.policy1 = { event_id: r1.event_id, item_id: r1.item_id, created: r1.created };
   const r2 = await client.policy.recordEnforcementEvent(ev); out.policy2 = { event_id: r2.event_id, item_id: r2.item_id, created: r2.created };
   const rc = await client.memories.create({ content: text, usePipeline: false, idempotencyKey: `sdkjs-note-${Date.now()}` });
@@ -25,8 +26,9 @@ try {
   out.searchFound = found; out.hits = hits;
   const got = await client.memories.get(rc.item_id); out.readBackEqual = (got.content ?? got.text) === text;
 } catch (e) { out.note1Error = { name: e.name, status: e.status, msg: String(e.message).slice(0, 200), detail: JSON.stringify(e.detail || '').slice(0, 300) }; }
+// fix r2 (delta M4): both replies must carry the submitted event id (two missing ids no longer compare equal).
 const nonEmpty = v => typeof v === 'string' && v.length > 0;
-out.note1Pass = Boolean(!out.note1Error && out.policy1?.created === true && nonEmpty(out.policy1?.item_id) && out.policy2?.event_id === out.policy1?.event_id
+out.note1Pass = Boolean(!out.note1Error && out.policy1?.created === true && nonEmpty(out.policy1?.item_id) && nonEmpty(submittedEventId) && out.policy1?.event_id === submittedEventId && out.policy2?.event_id === submittedEventId
   && out.policy2?.item_id === out.policy1?.item_id && out.policy2?.created === false && nonEmpty(out.receipt?.item_id) && out.searchFound && out.readBackEqual);
 const ac = new AbortController(); ac.abort(); let n = 0;
 for (const [name, fn] of Object.entries({
