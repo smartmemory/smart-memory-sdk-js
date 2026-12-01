@@ -26,7 +26,7 @@ interface EffectsEdge {
   id: string
   source: string
   target: string
-  type: 'depends_on' | 'comes_from' | 'supersedes' | 'contradicts' | 'scoped'
+  type: 'depends_on' | 'comes_from' | 'supersedes'
   derived?: boolean
   freshness?: Freshness
   suggested?: boolean
@@ -66,9 +66,14 @@ export interface MapInfo {
   totalIsLowerBound?: boolean
 }
 
+/** An all-decisions map edge. Only the map carries `contradicts` and `scoped`, so the per-decision `EffectsEdge` union keeps its 2.0.11 three values. */
+export interface MapEdge extends Omit<EffectsEdge, 'type'> {
+  type: EffectsEdge['type'] | 'contradicts' | 'scoped'
+}
+
 /** Every decision of the workspace and the links between them (UX-EFFECTS-ALL-DECISIONS-VIEW-1). */
 export interface DecisionMap {
-  data: { nodes: EffectsNode[], edges: EffectsEdge[] }
+  data: { nodes: EffectsNode[], edges: MapEdge[] }
   focus: string
   today: string
   phase: 'standing'

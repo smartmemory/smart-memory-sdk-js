@@ -7,7 +7,7 @@
   "module": "dist/index.js",
   "exports": {
     ".": {
-      "types": "./types/core.d.ts",
+      "types": "./types/index.d.ts",
       "development": "./src/index.js",
       "default": "./dist/index.js"
     },
