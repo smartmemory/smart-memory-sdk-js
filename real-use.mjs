@@ -54,7 +54,7 @@ const stub = (impl) => { const calls = { n: 0 }; const c = new SmartMemoryClient
   const leaks = []; const warn = console.warn; console.warn = (...x) => leaks.push(x.map(String).join(' '));
   const d = stub(async (_u, init) => { throw new Error(`socket hang up headers=${JSON.stringify(init.headers)}`); });
   const e = await d.c.memories.search('x').catch(err => err); console.warn = warn;
-  const redactOk = !String(e.message).includes(apiKey) && !leaks.join('\n').includes(apiKey) && String(e.message).includes('socket hang up');
+  const redactOk = !String(e.message).includes(apiKey) && !leaks.join('\n').includes(apiKey) && e.message === 'Network request failed: Error' && !leaks.join('\n').includes('socket hang up'); // fix r2: allow-only, the transport's own text is dropped
   out.note3 = { trailingOk, waitOk, redactOk, pass: trailingOk && waitOk && redactOk };
 }
 out.pass = Boolean(out.note1Pass && out.note2 === '3/3' && out.note3.pass);
