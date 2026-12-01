@@ -3,6 +3,10 @@
 - BUG-ASK-LIMIT1-SOURCE-NOTE-OUTRANKS-DECISION-1 (2026-12-01): `MemoryAPI.ask` documents `decision.in_force_on` and `decision.rationale`. On a question about one day the decision is the one in force on that day, which may have been replaced since (`status` may be `superseded`); `in_force_on` is absent on any other question. The response is returned unchanged. Test: `tests/unit/api/AskAPI.test.js`.
 - UX-EFFECTS-ALL-DECISIONS-VIEW-1 (2026-12-01): `DecisionAPI.getDecisionMap({ limit })` reads `GET /memory/decisions/effects/map`; types `DecisionMap`, `MapInfo`, node `area`, edge kinds `contradicts` and `scoped`.
 
+## 2.0.12
+
+- SDK-JS-NODE-CALLER-1 (2026-12-01): types for the Node/server caller. `types/core.d.ts` (hand-written) covers `SmartMemoryClient`, `PolicyAPI`, `MemoryAPI.create`/`search` parameters, `SaveReceipt`, `APIError` and `fetchFn`, and is wired into `exports["."].types` and `exports["./core"].types`. `policy.recordEnforcementEvent(event, { signal })`, `memories.search(query, { signal })` and `memories.create({ ..., signal })` take an optional `AbortSignal`; an aborted call rejects with the original `AbortError` and is never retried. Existing callers are unchanged. Adds the MIT `LICENSE` file to the package `files`.
+
 ## 2.0.11
 
 ## 2.0.10

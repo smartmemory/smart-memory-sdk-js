@@ -1,12 +1,13 @@
 {
   "name": "@smartmemory/sdk-js",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "Unified JavaScript SDK for SmartMemory API — auth + API client for all frontends",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",
   "exports": {
     ".": {
+      "types": "./types/core.d.ts",
       "development": "./src/index.js",
       "default": "./dist/index.js"
     },
@@ -14,6 +15,7 @@
       "types": "./types/decisionEffects.d.ts"
     },
     "./core": {
+      "types": "./types/core.d.ts",
       "development": "./src/core.js",
       "default": "./dist/core.js"
     },
@@ -51,7 +53,8 @@
   },
   "files": [
     "dist",
-    "types"
+    "types",
+    "LICENSE"
   ],
   "scripts": {
     "build": "vite build",

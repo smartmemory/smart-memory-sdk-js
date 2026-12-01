@@ -59,6 +59,8 @@ export class BaseAPI {
   async request(endpoint, options = {}) {
     const { __submitScopeGuard: checkScope, ...requestOptions } = options;
     options = requestOptions;
+    // SDK-JS-NODE-CALLER-1: an already-aborted signal rejects before any request is built or sent.
+    if (options.signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
     checkScope?.();
     const url = `${this.baseURL}${endpoint}`;
     const headers = {

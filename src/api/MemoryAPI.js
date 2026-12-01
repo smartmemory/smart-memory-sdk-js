@@ -63,10 +63,11 @@ export class MemoryAPI {
    * (TODO(SVC-INGEST-WAIT-STATUS-1): remove with the bridge).
    * @private
    */
-  async _save(path, body, { idempotencyKey, method = 'post', expectedRevision, legacyBridge = false } = {}) {
+  async _save(path, body, { idempotencyKey, method = 'post', expectedRevision, legacyBridge = false, signal } = {}) {
     const key = resolveIdempotencyKey(idempotencyKey);
     const request = snapshotRequest({ ...body, idempotency_key: key });
-    const options = submissionOptions(this.api);
+    const guard = submissionOptions(this.api);
+    const options = signal ? { ...(guard || {}), signal } : guard;
     const send = () => this.api[method](path, request, ...(options ? [options] : []));
     let raw;
     try {
@@ -131,6 +132,7 @@ export class MemoryAPI {
    *   answers 400 for the combination rather than silently ignoring it, because
    *   the ingestion pipeline has no per-item override.
    * @param {string} [options.idempotencyKey] - Reuse a persisted key for an explicit later retry.
+   * @param {AbortSignal} [options.signal] - Cancels the save; rejects with the original `AbortError` (never retried).
    * @returns {Promise<import('./receipt.js').SaveReceipt>}
    */
   async create({
@@ -143,6 +145,7 @@ export class MemoryAPI {
     embed = null,
     extractDecisions = null,
     idempotencyKey,
+    signal,
   }) {
     const body = {
       content,
@@ -164,7 +167,7 @@ export class MemoryAPI {
     if (extractDecisions !== null && extractDecisions !== undefined) {
       body.extract_decisions = extractDecisions;
     }
-    return this._save('/memory/add', body, { idempotencyKey, legacyBridge: true }); // TODO(SVC-INGEST-WAIT-STATUS-1)
+    return this._save('/memory/add', body, { idempotencyKey, legacyBridge: true, signal }); // TODO(SVC-INGEST-WAIT-STATUS-1)
   }
 
   async get(id) {
@@ -392,7 +395,7 @@ export class MemoryAPI {
    * hopStrategy: consensus follows entities several top results agree on; relevance follows
    * best-result entities and one-off bridges; semantic asks an LLM. Omitted preserves core default.
    * since/until: ISO strings or Dates bounding created_at in [since, until), independent of asOfDate. */
-  async search(query, { topK = 5, enableHybrid = true, memoryType = null, expertise = false, cite = false, decompose = false, multiHop = false, maxHops = 3, budgetMs = 1500, semanticHops = false, includeReference = false, includeConsolidated = false, consolidationFirst = false, asOfDate = null, asOfStrict = false, failIfConflicted = false, includeSuperseded = false, includeRetracted = false, includeArchived = false, excludeSpeculative = false, since = null, until = null, hopStrategy = null, channelWeights = null, reranker = null, metadataFilter = null, businessScope = null, validAt = null, ...unknownOptions } = {}) {
+  async search(query, { topK = 5, enableHybrid = true, memoryType = null, expertise = false, cite = false, decompose = false, multiHop = false, maxHops = 3, budgetMs = 1500, semanticHops = false, includeReference = false, includeConsolidated = false, consolidationFirst = false, asOfDate = null, asOfStrict = false, failIfConflicted = false, includeSuperseded = false, includeRetracted = false, includeArchived = false, excludeSpeculative = false, since = null, until = null, hopStrategy = null, channelWeights = null, reranker = null, metadataFilter = null, businessScope = null, validAt = null, signal, ...unknownOptions } = {}) {
     const body = { query, top_k: topK, enable_hybrid: enableHybrid };
     if (failIfConflicted) body.fail_if_conflicted = failIfConflicted;
     // DEV-ONBOARD-FU-SCOPED-SEARCH-NEARMISS-1: an unknown option is dropped, so a misspelt filter name
@@ -445,7 +448,7 @@ export class MemoryAPI {
     if (includeRetracted) body.include_retracted = true; // CORE-RETRACTED-RECALL-1
     if (includeArchived) body.include_archived = true;   // CORE-ARCHIVED-RECALL-1
     if (excludeSpeculative) body.exclude_speculative = true;
-    return this.api.post('/memory/search', body);
+    return signal ? this.api.post('/memory/search', body, { signal }) : this.api.post('/memory/search', body);
   }
 
   /**

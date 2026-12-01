@@ -37,9 +37,10 @@ export class PolicyAPI {
   /**
    * Record an idempotent Stratum enforcement event without reshaping contract fields.
    * @param {Object} event Enforcement event using the contract's snake_case keys.
+   * @param {{signal?: AbortSignal}} [options] `signal` cancels the request (rejects with the original `AbortError`).
    * @returns {Promise<Object>} `{ event_id, item_id, created, edges }`.
    */
-  async recordEnforcementEvent(event) {
-    return this.api.post('/memory/policy/events', event);
+  async recordEnforcementEvent(event, { signal } = {}) {
+    return signal ? this.api.post('/memory/policy/events', event, { signal }) : this.api.post('/memory/policy/events', event);
   }
 }
