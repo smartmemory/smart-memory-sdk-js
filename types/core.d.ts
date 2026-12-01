@@ -247,3 +247,6 @@ export declare function awaitReceipt(
 ): Promise<SaveReceipt>;
 /** A fresh `sm2_` + UUID v4 retry key. */
 export declare function newIdempotencyKey(): string;
+
+// Keeps the helper base class above out of the module's exports (a .d.ts exports every top-level declaration otherwise).
+export {};

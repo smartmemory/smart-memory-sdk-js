@@ -8,6 +8,7 @@
 import { APIError } from '../errors/APIError.js';
 import { AdmissionConflictError, SubmitScopeChangedError } from '../errors/ReceiptErrors.js';
 import { admissionErrorOf } from './receipt.js';
+import { sleepUnlessAborted, throwIfAborted } from './abort.js';
 
 export const MAX_ATTEMPTS = 4;
 export const BACKOFF_WINDOWS_MS = Object.freeze([200, 400, 800]);
@@ -50,7 +51,6 @@ export function isRetryable(error) {
   return RETRYABLE_STATUS.includes(error.status);
 }
 
-const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * The complete logical request, frozen at its first send (ST14). The copy is what the wire form
@@ -69,13 +69,14 @@ export function snapshotRequest(body) {
  * transport loss and 408/429/500/502/503/504, after full jitter within 0-200/0-400/0-800 ms, honoring
  * `Retry-After` (`error.retryAfterMs`) as a minimum on 429/503. When that minimum cannot fit the
  * caller's `deadlineMs`, or attempts run out, the last error is thrown with `idempotencyKey`
- * attached so a later explicit retry reuses the same key. 400/401/403/404/409/422 and a
+ * attached so a later explicit retry reuses the same key. An abort of `signal` ends a pending backoff wait at once and
+ * rejects with the signal's own reason (carrying the key too, since an earlier attempt may have been stored). 400/401/403/404/409/422 and a
  * typed `retry_key_expired` are never retried.
  *
  * @param {() => Promise<any>} send
- * @param {{idempotencyKey: string, deadlineMs?: number, sleep?: (ms:number)=>Promise<void>, random?: ()=>number, now?: ()=>number}} options
+ * @param {{idempotencyKey: string, deadlineMs?: number, signal?: AbortSignal, sleep?: (ms:number, signal?: AbortSignal)=>Promise<void>, random?: ()=>number, now?: ()=>number}} options
  */
-export async function submitWithRetry(send, { idempotencyKey, deadlineMs = Infinity, sleep = defaultSleep, random = Math.random, now = () => globalThis.performance.now() } = {}) {
+export async function submitWithRetry(send, { idempotencyKey, deadlineMs = Infinity, signal, sleep = sleepUnlessAborted, random = Math.random, now = () => globalThis.performance.now() } = {}) {
   const start = now();
   let attempt = 1;
   for (;;) {
@@ -98,7 +99,13 @@ export async function submitWithRetry(send, { idempotencyKey, deadlineMs = Infin
       }
       if (now() - start + delay > deadlineMs) fail('the retry delay does not fit the caller deadline');
       console.warn(`[save] attempt ${attempt} failed (${error.status || 'transport loss'}); retrying with the same key in ${Math.round(delay)} ms`);
-      await sleep(delay);
+      try {
+        await (signal ? sleep(delay, signal) : sleep(delay));
+        throwIfAborted(signal); // a `sleep` that ignores the signal still cannot start another attempt
+      } catch (abort) {
+        if (abort && typeof abort === 'object') abort.idempotencyKey = idempotencyKey;
+        throw abort;
+      }
       attempt += 1;
     }
   }

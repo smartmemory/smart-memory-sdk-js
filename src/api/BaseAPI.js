@@ -1,4 +1,6 @@
 import { fetchWithRecovery } from '../fetch/recovery.js';
+import { abortError, throwIfAborted } from './abort.js';
+import { redactDeep, redactText, secretsOf } from '../auth/redact.js';
 import { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError } from '../errors/APIError.js';
 
 function isRawBody(body) {
@@ -21,6 +23,11 @@ function isRawBody(body) {
  */
 function isAbortError(error) {
   return error?.name === 'AbortError';
+}
+
+/** True when `error` is the reason of the caller's own aborted signal (a custom reason keeps its own name). */
+function isSignalReason(error, signal) {
+  return Boolean(signal?.aborted) && error === signal.reason;
 }
 
 export class BaseAPI {
@@ -60,7 +67,7 @@ export class BaseAPI {
     const { __submitScopeGuard: checkScope, ...requestOptions } = options;
     options = requestOptions;
     // SDK-JS-NODE-CALLER-1: an already-aborted signal rejects before any request is built or sent.
-    if (options.signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
+    throwIfAborted(options.signal);
     checkScope?.();
     const url = `${this.baseURL}${endpoint}`;
     const headers = {
@@ -97,8 +104,8 @@ export class BaseAPI {
       checkScope?.();
       if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
       if (error instanceof APIError || error.name === 'SessionRefreshError') throw error;
-      if (isAbortError(error)) throw error;
-      throw new APIError(error.message, 0, 'network_error');
+      if (isAbortError(error) || isSignalReason(error, options.signal)) throw error;
+      throw new APIError(redactText(error.message, secretsOf(this.auth)), 0, 'network_error');
     }
   }
 
@@ -142,8 +149,8 @@ export class BaseAPI {
     } catch (error) {
       if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
       if (error instanceof APIError || error.name === 'SessionRefreshError') throw error;
-      if (isAbortError(error)) throw error;
-      throw new APIError(error.message, 0, 'network_error');
+      if (isAbortError(error) || isSignalReason(error, options.signal)) throw error;
+      throw new APIError(redactText(error.message, secretsOf(this.auth)), 0, 'network_error');
     }
   }
 
@@ -190,7 +197,10 @@ export class BaseAPI {
       errorData = { message: `HTTP ${response.status}` };
     }
 
-    const message = this._extractMessage(errorData, response.status);
+    // An upstream body can echo the request headers: the credential never reaches the message or `detail`.
+    const secrets = secretsOf(this.auth);
+    errorData = redactDeep(errorData, secrets);
+    const message = redactText(this._extractMessage(errorData, response.status), secrets);
     let error;
     if (response.status === 409 && errorData?.detail?.error_code === DecisionHistoryProtectedError.code) {
       error = new DecisionHistoryProtectedError(message, errorData);

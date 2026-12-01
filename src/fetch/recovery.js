@@ -1,9 +1,12 @@
+import { abortError } from '../api/abort.js';
+import { redactText, secretsOf } from '../auth/redact.js';
+
 /** Wait for shared recovery work, but let an aborted caller stop waiting without cancelling it. */
 function untilAborted(work, signal) {
   const promise = Promise.resolve(work);
   if (!signal) return promise;
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(new DOMException('Request aborted', 'AbortError'));
+    const onAbort = () => reject(abortError(signal));
     if (signal.aborted) onAbort();
     signal.addEventListener('abort', onAbort, { once: true });
     promise.then(
@@ -27,11 +30,11 @@ export async function fetchWithRecovery(auth, send, { source, signal, retry = tr
       console.warn('[session] Unauthorized; refreshing and retrying once');
       auth.connection?.report(source, 'Refreshing session');
       checkScope();
-      if (signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
+      if (signal?.aborted) throw abortError(signal);
       // Another concurrent request may already have renewed this credential.
       if (new Headers(auth.getAuthHeaders()).get('Authorization') === initialToken) await untilAborted(auth.refreshToken(), signal);
       checkScope();
-      if (signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
+      if (signal?.aborted) throw abortError(signal);
       response = await send(true);
     }
     if (response.status === 401) {
@@ -47,8 +50,10 @@ export async function fetchWithRecovery(auth, send, { source, signal, retry = tr
   } catch (error) {
     if (error.name === 'AbortError') auth.connection?.report(source, null);
     if (error.name !== 'AbortError' && error.recoverable !== false) {
-      console.warn('[session] Connection interrupted', error);
-      auth.connection?.report(source, error.message);
+      // The thrown value is not logged raw: a transport diagnostic can carry the request headers.
+      const message = redactText(String(error?.message ?? error), secretsOf(auth));
+      console.warn(`[session] Connection interrupted: ${message}`);
+      auth.connection?.report(source, message);
     }
     throw error;
   }

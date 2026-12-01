@@ -17,6 +17,7 @@
 
 import { decodeReceipt, legacyNoStatus } from './receipt.js'; // legacyNoStatus: TODO(SVC-INGEST-WAIT-STATUS-1)
 import { awaitReceipt } from './awaitReceipt.js';
+import { throwIfAborted } from './abort.js';
 import { resolveIdempotencyKey, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
 
 let warnedLegacyDocumentIngest = false;
@@ -64,6 +65,7 @@ export class MemoryAPI {
    * @private
    */
   async _save(path, body, { idempotencyKey, method = 'post', expectedRevision, legacyBridge = false, signal } = {}) {
+    throwIfAborted(signal); // before a key is minted, so a cancelled save needs no secure random source
     const key = resolveIdempotencyKey(idempotencyKey);
     const request = snapshotRequest({ ...body, idempotency_key: key });
     const guard = submissionOptions(this.api);
@@ -71,7 +73,7 @@ export class MemoryAPI {
     const send = () => this.api[method](path, request, ...(options ? [options] : []));
     let raw;
     try {
-      raw = await submitWithRetry(send, { idempotencyKey: key });
+      raw = await submitWithRetry(send, { idempotencyKey: key, signal });
     } catch (error) {
       throw mapAdmissionError(error, { expectedRevision });
     }
@@ -132,7 +134,8 @@ export class MemoryAPI {
    *   answers 400 for the combination rather than silently ignoring it, because
    *   the ingestion pipeline has no per-item override.
    * @param {string} [options.idempotencyKey] - Reuse a persisted key for an explicit later retry.
-   * @param {AbortSignal} [options.signal] - Cancels the save; rejects with the original `AbortError` (never retried).
+   * @param {AbortSignal} [options.signal] - Cancels the save, including a pending retry wait; rejects with the signal's own reason (never retried).
+   * @param {{signal?: AbortSignal}} [requestOptions] - Trailing form of `options.signal`; the inline one wins when both are set.
    * @returns {Promise<import('./receipt.js').SaveReceipt>}
    */
   async create({
@@ -145,8 +148,9 @@ export class MemoryAPI {
     embed = null,
     extractDecisions = null,
     idempotencyKey,
-    signal,
-  }) {
+    signal: inlineSignal,
+  }, { signal: trailingSignal } = {}) {
+    const signal = inlineSignal ?? trailingSignal;
     const body = {
       content,
       memory_type: memoryType,

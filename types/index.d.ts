@@ -71,3 +71,6 @@ export declare function getClerkTokenWithRetry(getToken: (...args: any[]) => Pro
 
 /** Build the API base URL resolvers (`apiBaseUrl`, `deriveApiBaseUrl`, `setRuntimeApiBase`). */
 export declare function createApiBaseUrl(options?: Record<string, any>): { apiBaseUrl: (...args: any[]) => string; deriveApiBaseUrl: (...args: any[]) => any; setRuntimeApiBase: (...args: any[]) => void };
+
+// Keeps the helper base class above out of the module's exports (a .d.ts exports every top-level declaration otherwise).
+export {};
