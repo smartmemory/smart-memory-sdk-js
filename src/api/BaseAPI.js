@@ -137,6 +137,8 @@ export class BaseAPI {
    * @returns {Promise<{notModified: boolean, body?: any, etag: string|null}>}
    */
   async getConditional(endpoint, { etag = null, ...options } = {}) {
+    // SDK-JS-NODE-CALLER-1: an already-aborted signal rejects before any request is built or sent.
+    throwIfAborted(options.signal);
     const url = `${this.baseURL}${endpoint}`;
     const extra = etag ? { 'If-None-Match': etag } : {};
     const headers = {
@@ -146,10 +148,11 @@ export class BaseAPI {
     const config = this.auth.getRequestOptions({ ...options, method: 'GET', headers });
 
     try {
-      const response = await fetchWithRecovery(this.auth, retry => this.fetchFn(url, this.auth.getRequestOptions({
-        ...config, headers: this.auth.getAuthHeaders(headers),
-        ...(retry ? { __isRetry: true } : {})
-      })), { source: url, signal: options.signal, retry: !options.__isRetry });
+      const response = await fetchWithRecovery(this.auth, retry => this.fetchFn( // diag-door: guarded-by-recovery
+        url, this.auth.getRequestOptions({
+          ...config, headers: this.auth.getAuthHeaders(headers),
+          ...(retry ? { __isRetry: true } : {})
+        })), { source: url, signal: options.signal, retry: !options.__isRetry });
 
       if (response.status === 401) {
         throw new APIError('Authentication required', 401, 'auth_expired');
@@ -161,13 +164,15 @@ export class BaseAPI {
       if (!response.ok) {
         throw await this._handleError(response);
       }
-      const body = response.status === 204 ? null : await response.json();
+      const body = response.status === 204 ? null : await readBody(response, 'json');
       return { notModified: false, body, etag: responseEtag };
     } catch (error) {
-      if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
-      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error;
-      if (isAbortError(error)) throw error;
-      throw new APIError(error.message, 0, 'network_error');
+      // The caller's own abort reason leaves first, by identity, before any of its properties is read (null too).
+      if (isCallerReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
+      if (error?.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
+      if (error instanceof APIError || error?.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
+      if (isAbortError(error)) throw error; // diag-door: sdk-made-or-caller-reason
+      throw new APIError(networkMessage(error), 0, 'network_error');
     }
   }
 

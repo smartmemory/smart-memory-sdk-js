@@ -28,9 +28,9 @@ const SRC = join(ROOT, 'src');
 //   app-error-text             react recovery: the host app's own error, logged through the door's deny layer
 //   caller-transport-untrusted authFetch on a URL the SDK does not authenticate: the caller's own request
 const ALLOWED = {
-  'src/api/BaseAPI.js guarded-by-recovery': 2,
+  'src/api/BaseAPI.js guarded-by-recovery': 3, // request, getConditional (GRAPH-REFRESH-NOT-FULL-1), requestBinary
   'src/api/BaseAPI.js scrubbed-service-text': 2,
-  'src/api/BaseAPI.js sdk-made-or-caller-reason': 6,
+  'src/api/BaseAPI.js sdk-made-or-caller-reason': 9, // 3 each: request, getConditional, requestBinary
   'src/api/BaseAPI.js throw-discarded': 2,
   'src/api/DecisionAPI.js scrubbed-service-text': 2,
   'src/api/DecisionAPI.js sdk-made-or-caller-reason': 1,
