@@ -101,4 +101,15 @@ describe('OKF portability', () => {
     expect(request.method).toBe('GET');
     expect(request.headers).toEqual(expect.objectContaining({ 'X-Workspace-Id': 'workspace-1' }));
   });
+  it('asks to carry loosened settings only when told (IMPORT-CARRY-LOOSENED-SETTINGS-1)', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ imported: 0 }) });
+    const client = clientWith(fetchFn);
+
+    await client.importOkf(ARCHIVE, { carryLoosenedSettings: true });
+    expect(fetchFn.mock.calls[0][0]).toBe(`${BASE_URL}/memory/okf/import?carry_loosened_settings=true`);
+    await client.importOkf(ARCHIVE, { background: true, carryLoosenedSettings: true });
+    expect(fetchFn.mock.calls[1][0]).toBe(`${BASE_URL}/memory/okf/import?background=true&carry_loosened_settings=true`);
+    await client.importOkf(ARCHIVE);
+    expect(fetchFn.mock.calls[2][0]).toBe(`${BASE_URL}/memory/okf/import`);
+  });
 });
