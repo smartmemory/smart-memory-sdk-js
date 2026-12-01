@@ -41,6 +41,11 @@ export class GraphAPI {
     constructor(baseAPI: any);
     api: any;
     /**
+     * GRAPH-REFRESH-NOT-FULL-1: the last full-graph body per request path, with its ETag.
+     * @private @type {Map<string, {etag: string, body: any}>}
+     */
+    private _fullGraphCache;
+    /**
      * Fetch a memory item's graph neighbours.
      * @param {string} itemId
      * @param {{ signal?: AbortSignal }} [options]
@@ -76,11 +81,17 @@ export class GraphAPI {
     }): Promise<any>;
     /**
      * Fetch the full knowledge graph.
+     *
+     * Conditional by default (GRAPH-REFRESH-NOT-FULL-1): the client keeps the last body and its ETag and sends
+     * `If-None-Match`; on `304 Not Modified` it resolves to that kept body, the same object as last time, so
+     * `result === previous` tells a caller nothing changed. Pass `{ conditional: false }` for a plain GET.
+     * Callers must treat the result as read-only (it may be shared with the next call).
      * @param {number} [limit] - Optional client hint; backend enforces hard cap.
-     * @param {{ signal?: AbortSignal }} [options]
+     * @param {{ signal?: AbortSignal, conditional?: boolean }} [options]
      */
     getFullGraph(limit?: number, options?: {
         signal?: AbortSignal;
+        conditional?: boolean;
     }): Promise<any>;
     /**
      * Fetch edges for multiple node IDs in bulk.

@@ -26,6 +26,25 @@ export class BaseAPI {
         signal?: AbortSignal;
     }): Promise<any>;
     get(endpoint: any, options?: {}): Promise<any>;
+    /**
+     * Conditional GET (GRAPH-REFRESH-NOT-FULL-1): sends `If-None-Match: etag` when an ETag is given.
+     *
+     * Resolves `{ notModified: true, etag }` on a 304 (no body is read) or
+     * `{ notModified: false, body, etag }` on a 2xx, where `etag` is the response's ETag header or null.
+     * Errors, aborts and auth failures behave exactly as {@link BaseAPI#request}.
+     *
+     * @param {string} endpoint
+     * @param {{ etag?: string|null, signal?: AbortSignal }} [options]
+     * @returns {Promise<{notModified: boolean, body?: any, etag: string|null}>}
+     */
+    getConditional(endpoint: string, options?: {
+        etag?: string | null;
+        signal?: AbortSignal;
+    }): Promise<{
+        notModified: boolean;
+        body?: any;
+        etag: string | null;
+    }>;
     post(endpoint: any, data: any, options?: {}): Promise<any>;
     requestBinary(endpoint: any, options?: {}): Promise<any>;
     postForm(endpoint: any, formData: any, options?: {}): Promise<any>;
