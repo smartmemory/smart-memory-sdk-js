@@ -14,7 +14,8 @@ export const MAX_HOLD_MS = 10000;
 const BACKOFF_MIN_MS = 250;
 const BACKOFF_MAX_MS = 5000;
 
-const abortReason = signal => signal.reason ?? new DOMException('This operation was aborted', 'AbortError');
+// `abort(null)` keeps its null: only an absent reason (`undefined`) becomes a fresh AbortError.
+const abortReason = signal => (signal.reason !== undefined ? signal.reason : new DOMException('This operation was aborted', 'AbortError'));
 
 /** Sleep that a caller abort ends at once (the timer is always cleared). */
 const defaultSleep = (ms, signal) => new Promise((resolve, reject) => {

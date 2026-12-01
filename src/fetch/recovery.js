@@ -1,4 +1,4 @@
-import { abortError } from '../api/abort.js';
+import { abortError, isCallerReason } from '../api/abort.js';
 import * as diag from '../diagnostics.js';
 
 /** Wait for shared recovery work, but let an aborted caller stop waiting without cancelling it. */
@@ -51,6 +51,11 @@ export async function fetchWithRecovery(auth, send, { source, signal, retry = tr
     return response;
   } catch (error) {
     // Only SDK-made errors and the caller's own abort reason reach here (transport throws are replaced in `call`).
+    // The caller's reason leaves untouched, by identity, before any property of it is read (null or a getter too).
+    if (isCallerReason(error, signal)) {
+      auth.connection?.report(source, null);
+      throw error; // diag-door: sdk-made-or-caller-reason
+    }
     if (error?.name === 'AbortError') auth.connection?.report(source, null);
     if (error?.name !== 'AbortError' && error?.recoverable !== false) {
       const summary = diag.describe(error);

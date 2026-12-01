@@ -1,5 +1,5 @@
 import { fetchWithRecovery } from '../fetch/recovery.js';
-import { abortError, throwIfAborted } from './abort.js';
+import { abortError, isCallerReason, throwIfAborted } from './abort.js';
 import * as diag from '../diagnostics.js';
 import { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError } from '../errors/APIError.js';
 
@@ -38,11 +38,6 @@ async function readBody(response, kind) {
   } catch (thrown) {
     throw new APIError(`Response body could not be read: ${diag.describe(thrown)}`, response.status, 'invalid_response');
   }
-}
-
-/** True when `error` is the reason of the caller's own aborted signal (a custom reason keeps its own name). */
-function isSignalReason(error, signal) {
-  return Boolean(signal?.aborted) && error === signal.reason;
 }
 
 export class BaseAPI {
@@ -116,10 +111,12 @@ export class BaseAPI {
 
       return await readBody(response, 'json');
     } catch (error) {
+      // The caller's own abort reason leaves first, by identity, before any of its properties is read (null too).
+      if (isCallerReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
       checkScope?.();
-      if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
-      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
-      if (isAbortError(error) || isSignalReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
+      if (error?.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
+      if (error instanceof APIError || error?.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
+      if (isAbortError(error)) throw error; // diag-door: sdk-made-or-caller-reason
       throw new APIError(networkMessage(error), 0, 'network_error');
     }
   }
@@ -162,9 +159,10 @@ export class BaseAPI {
 
       return await readBody(response, 'arrayBuffer');
     } catch (error) {
-      if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
-      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
-      if (isAbortError(error) || isSignalReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
+      if (isCallerReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
+      if (error?.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
+      if (error instanceof APIError || error?.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
+      if (isAbortError(error)) throw error; // diag-door: sdk-made-or-caller-reason
       throw new APIError(networkMessage(error), 0, 'network_error');
     }
   }

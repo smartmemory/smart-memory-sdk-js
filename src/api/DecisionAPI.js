@@ -31,6 +31,7 @@
 
 import { validityWriteOptions } from './MemoryAPI.js';
 import { pathId } from './pathId.js';
+import { isCallerReason } from './abort.js';
 
 /** Add the optional business and independent transaction qualifiers, encoded once. */
 function validityQuery({ asOf, businessScope, validAt }, sep) {
@@ -71,10 +72,11 @@ function nameRefusal(error) {
   return error;
 }
 
-async function namedReply(request) {
+async function namedReply(request, signal) {
   try {
     return await request;
   } catch (error) {
+    if (isCallerReason(error, signal)) throw error; // diag-door: sdk-made-or-caller-reason
     throw nameRefusal(error);
   }
 }
@@ -487,7 +489,7 @@ export class DecisionAPI {
    */
   async getDecisionMap({ limit } = {}, { signal } = {}) {
     const query = queryString({ limit });
-    return namedReply(this.api.get(`/memory/decisions/effects/map${query}`, { signal }));
+    return namedReply(this.api.get(`/memory/decisions/effects/map${query}`, { signal }), signal);
   }
 
   /** Read a standing decision's effects.
@@ -498,7 +500,7 @@ export class DecisionAPI {
    */
   async getDecisionEffects(id, { as_of, show_retired } = {}, { signal } = {}) {
     const query = queryString({ as_of, show_retired });
-    return namedReply(this.api.get(`/memory/decisions/${pathId(id, '/memory/decisions/')}/effects${query}`, { signal }));
+    return namedReply(this.api.get(`/memory/decisions/${pathId(id, '/memory/decisions/')}/effects${query}`, { signal }), signal);
   }
 
   /** Preview unsaved text. An explicit asOf is the workspace's current calendar date.

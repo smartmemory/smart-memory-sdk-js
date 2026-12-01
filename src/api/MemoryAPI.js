@@ -17,7 +17,7 @@
 
 import { decodeReceipt, legacyNoStatus } from './receipt.js'; // legacyNoStatus: TODO(SVC-INGEST-WAIT-STATUS-1)
 import { awaitReceipt } from './awaitReceipt.js';
-import { throwIfAborted } from './abort.js';
+import { isCallerReason, throwIfAborted } from './abort.js';
 import { resolveIdempotencyKeyForSave, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
 import * as diag from '../diagnostics.js';
 
@@ -76,6 +76,7 @@ export class MemoryAPI {
     try {
       raw = await submitWithRetry(send, { idempotencyKey: key, signal });
     } catch (error) {
+      if (isCallerReason(error, signal)) throw error; // diag-door: sdk-made-or-caller-reason
       throw mapAdmissionError(error, { expectedRevision });
     }
     return decodeReceipt(raw, { legacyBridge });

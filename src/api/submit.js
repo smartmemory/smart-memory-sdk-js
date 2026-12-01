@@ -8,7 +8,7 @@
 import { APIError } from '../errors/APIError.js';
 import { AdmissionConflictError, SubmitScopeChangedError } from '../errors/ReceiptErrors.js';
 import { admissionErrorOf } from './receipt.js';
-import { sleepUnlessAborted, throwIfAborted } from './abort.js';
+import { isCallerReason, sleepUnlessAborted, throwIfAborted } from './abort.js';
 import * as diag from '../diagnostics.js';
 
 export const MAX_ATTEMPTS = 4;
@@ -105,6 +105,8 @@ export async function submitWithRetry(send, { idempotencyKey, deadlineMs = Infin
     try {
       return await send();
     } catch (error) {
+      // The caller's own abort reason leaves first, by identity, before `instanceof` or a property read touches it.
+      if (isCallerReason(error, signal)) throw error; // diag-door: sdk-made-or-caller-reason
       const fail = (reason) => {
         attachKey(error, idempotencyKey, signal);
         diag.warn(`[save] giving up after ${attempt} attempt(s) with key ${idempotencyKey}: ${reason}; reuse the key for an explicit retry`);
@@ -140,7 +142,7 @@ export async function submitWithRetry(send, { idempotencyKey, deadlineMs = Infin
  */
 function attachKey(error, idempotencyKey, signal) {
   if (!error || typeof error !== 'object') return;
-  if (signal?.aborted && error === signal.reason) return;
+  if (isCallerReason(error, signal)) return;
   if (!Object.isExtensible(error)) return;
   try { error.idempotencyKey = idempotencyKey; } catch { /* a non-writable property keeps the error as is */ }
 }

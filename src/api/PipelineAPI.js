@@ -21,6 +21,7 @@
  * `chainRequest(receipt)`: it carries `result.pipeline_state_run_id`, never `receipt.run_id`.
  */
 import { APIError } from '../errors/APIError.js';
+import { isCallerReason } from './abort.js';
 import { StageChainError, STAGE_CHAIN_CODES, UnsupportedReceiptError } from '../errors/ReceiptErrors.js';
 import { decodeReceipt } from './receipt.js';
 import { awaitReceipt } from './awaitReceipt.js';
@@ -81,6 +82,7 @@ export class PipelineAPI {
     try {
       return await awaitReceipt(this.api, receipt, options);
     } catch (error) {
+      if (isCallerReason(error, options?.signal)) throw error; // diag-door: sdk-made-or-caller-reason
       throw mapStageError(error, { run_id: receipt?.run_id ?? null });
     }
   }

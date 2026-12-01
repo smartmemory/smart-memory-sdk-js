@@ -35,18 +35,21 @@ const DOOR = 'src/diagnostics.js';
 const ALLOWED = {
   'src/api/BaseAPI.js guarded-by-recovery': 2,
   'src/api/BaseAPI.js scrubbed-service-text': 2,
-  'src/api/BaseAPI.js sdk-made-or-caller-reason': 4,
+  'src/api/BaseAPI.js sdk-made-or-caller-reason': 6,
   'src/api/BaseAPI.js throw-discarded': 2,
   'src/api/DecisionAPI.js scrubbed-service-text': 2,
+  'src/api/DecisionAPI.js sdk-made-or-caller-reason': 1,
   'src/api/LockAPI.js sdk-made-or-caller-reason': 3,
+  'src/api/MemoryAPI.js sdk-made-or-caller-reason': 1,
   'src/api/PipelineAPI.js scrubbed-service-text': 1,
   'src/api/PipelineAPI.js sdk-error-field': 2,
+  'src/api/PipelineAPI.js sdk-made-or-caller-reason': 1,
   'src/api/SequenceAPI.js sdk-made-or-caller-reason': 1,
   'src/api/SummaryAPI.js sdk-made-or-caller-reason': 4,
   'src/api/VectorAPI.js sdk-error-field': 1,
-  'src/api/VectorAPI.js sdk-made-or-caller-reason': 1,
+  'src/api/VectorAPI.js sdk-made-or-caller-reason': 2,
   'src/api/awaitReceipt.js sdk-made-or-caller-reason': 2,
-  'src/api/submit.js sdk-made-or-caller-reason': 3,
+  'src/api/submit.js sdk-made-or-caller-reason': 4,
   'src/auth/AuthCore.js throw-discarded': 4,
   'src/auth/RefreshManager.js sdk-made-only': 2,
   'src/auth/clerkWeb.js throw-discarded': 1,
@@ -54,7 +57,7 @@ const ALLOWED = {
   'src/fetch/authFetch.js caller-transport-untrusted': 1,
   'src/fetch/authFetch.js guarded-by-recovery': 1,
   'src/fetch/interceptor.js caller-transport-untrusted': 1,
-  'src/fetch/recovery.js sdk-made-or-caller-reason': 1,
+  'src/fetch/recovery.js sdk-made-or-caller-reason': 2,
   'src/progress.ts sdk-made-only': 1,
   'src/react/analytics/client.js sanitizer-deletes': 1,
   'src/react/recovery/chunkReload.js classify-only': 2,
@@ -65,7 +68,7 @@ const ALLOWED = {
 
 // Internal handlers a caught value may be passed to; each was read and uses the door or reads status fields only.
 const HANDLERS = ['isRetryable', 'recover', 'terminal', 'attachKey', 'mapAdmissionError', 'mapStageError',
-  'nameRefusal', 'networkMessage', 'isAbortError', 'isSignalReason', 'reportError', 'classify', 'isChunkLoadError', 'shouldRecover'];
+  'nameRefusal', 'networkMessage', 'isAbortError', 'isCallerReason', 'reportError', 'classify', 'isChunkLoadError', 'shouldRecover'];
 const PROPERTY_TEST = /^(\?\.|\.)(status|name|recoverable|retryAfterMs|code|detail\?\.detail\?\.reason|detail\.detail\.reason)\b|^\s*(instanceof|===|!==)/;
 
 function files(dir) {

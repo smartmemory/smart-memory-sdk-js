@@ -9,6 +9,14 @@ export function abortError(signal) {
   return signal?.reason !== undefined ? signal.reason : new DOMException('Request aborted', 'AbortError');
 }
 
+/**
+ * True when `error` is the reason of the caller's own aborted `signal`: it leaves untouched, by identity, before any
+ * `instanceof` or property read (a `null`, a frozen Error or a Proxy reason included).
+ */
+export function isCallerReason(error, signal) {
+  return Boolean(signal?.aborted) && error === signal.reason;
+}
+
 /** Throw the abort error when `signal` is already aborted. */
 export function throwIfAborted(signal) {
   if (signal?.aborted) throw abortError(signal);
