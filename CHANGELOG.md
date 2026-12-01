@@ -1,3 +1,7 @@
+## Unreleased
+
+- SDK-JS-NODE-CALLER-1 merge with 2.0.17 (2026-12-02): `BaseAPI.getConditional` (the conditional full-graph GET) goes through the diagnostics door like every other request: an already-aborted signal makes no request, the caller's abort reason leaves by identity (`abort(null)` included), a body that cannot be parsed and a transport error are reported without their text. 304 and ETag behaviour are unchanged. The SDK-JS-NODE-CALLER-1 entries under `2.0.12` below were never published as 2.0.12 and ship with the next version.
+
 ## 2.0.17
 
 ### Every package carries core's version again (OPS-RELEASE-SYNC-VERSIONS-1, 2026-12-01)
