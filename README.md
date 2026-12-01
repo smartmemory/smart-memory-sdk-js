@@ -48,7 +48,7 @@ await client.memories.awaitReceipt(receipt); // the save is a receipt, wait for 
 const results = await client.memories.search('contact preference', { topK: 5 });
 ```
 
-Types ship with the package (`types/index.d.ts` for `@smartmemory/sdk-js`, `types/core.d.ts` for `@smartmemory/sdk-js/core`). `policy.recordEnforcementEvent(event, { signal })`, `memories.search(query, { signal })` and `memories.create({ ..., signal })` (or `memories.create(params, { signal })`) take an optional `AbortSignal`. An aborted call rejects with the signal's own reason (an `AbortError` by default), ends a pending retry wait at once, and makes no request when already aborted. Error messages and logs never contain the API key.
+Types ship with the package (`types/index.d.ts` for `@smartmemory/sdk-js`, `types/core.d.ts` for `@smartmemory/sdk-js/core`). `policy.recordEnforcementEvent(event, { signal })`, `memories.search(query, { signal })` and `memories.create({ ..., signal })` (or `memories.create(params, { signal })`) take an optional `AbortSignal`. An aborted call rejects with the signal's own reason object, unchanged (an `AbortError` by default), ends a pending retry wait at once, and makes no request when already aborted; to retry a cancelled save under the same key, pass your own `idempotencyKey`. The SDK's error messages, error properties and console lines never carry a credential it holds or a credential-shaped value: an error thrown by your transport (`fetchFn` or global `fetch`) is reported by its class name and code only, and service error text is kept with credentials removed. The one value passed back untouched is your own abort reason.
 
 ### SSO Mode (browser apps, Clerk-backed)
 
