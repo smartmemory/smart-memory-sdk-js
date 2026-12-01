@@ -104,6 +104,52 @@ export class BaseAPI {
     return this.request(endpoint, { ...options, method: 'GET' });
   }
 
+  /**
+   * Conditional GET (GRAPH-REFRESH-NOT-FULL-1): sends `If-None-Match: etag` when an ETag is given.
+   *
+   * Resolves `{ notModified: true, etag }` on a 304 (no body is read) or
+   * `{ notModified: false, body, etag }` on a 2xx, where `etag` is the response's ETag header or null.
+   * Errors, aborts and auth failures behave exactly as {@link BaseAPI#request}.
+   *
+   * @param {string} endpoint
+   * @param {{ etag?: string|null, signal?: AbortSignal }} [options]
+   * @returns {Promise<{notModified: boolean, body?: any, etag: string|null}>}
+   */
+  async getConditional(endpoint, { etag = null, ...options } = {}) {
+    const url = `${this.baseURL}${endpoint}`;
+    const extra = etag ? { 'If-None-Match': etag } : {};
+    const headers = {
+      'Content-Type': 'application/json',
+      ...this.auth.getAuthHeaders({ ...(options.headers || {}), ...extra })
+    };
+    const config = this.auth.getRequestOptions({ ...options, method: 'GET', headers });
+
+    try {
+      const response = await fetchWithRecovery(this.auth, retry => this.fetchFn(url, this.auth.getRequestOptions({
+        ...config, headers: this.auth.getAuthHeaders(headers),
+        ...(retry ? { __isRetry: true } : {})
+      })), { source: url, signal: options.signal, retry: !options.__isRetry });
+
+      if (response.status === 401) {
+        throw new APIError('Authentication required', 401, 'auth_expired');
+      }
+      const responseEtag = response.headers?.get?.('etag') || null;
+      if (response.status === 304) {
+        return { notModified: true, etag: responseEtag || etag };
+      }
+      if (!response.ok) {
+        throw await this._handleError(response);
+      }
+      const body = response.status === 204 ? null : await response.json();
+      return { notModified: false, body, etag: responseEtag };
+    } catch (error) {
+      if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
+      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error;
+      if (isAbortError(error)) throw error;
+      throw new APIError(error.message, 0, 'network_error');
+    }
+  }
+
   async post(endpoint, data, options = {}) {
     return this.request(endpoint, {
       ...options,

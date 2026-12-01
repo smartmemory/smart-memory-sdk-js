@@ -1,4 +1,5 @@
 ## Unreleased
+- GRAPH-REFRESH-NOT-FULL-1 (2026-12-01): `GraphAPI.getFullGraph(limit, { conditional })` keeps the last body and its ETag per path and sends `If-None-Match`. On `304 Not Modified` it resolves to the kept body, the same object as last time, so `result === previous` means nothing changed (treat results as read-only). `{ conditional: false }` is a plain GET. New `BaseAPI.getConditional(endpoint, { etag })` resolves `{ notModified, body, etag }`. Test: `tests/unit/api/GraphFullConditional.test.js`.
 
 - BUG-ASK-LIMIT1-SOURCE-NOTE-OUTRANKS-DECISION-1 (2026-12-01): `MemoryAPI.ask` documents `decision.in_force_on` and `decision.rationale`. On a question about one day the decision is the one in force on that day, which may have been replaced since (`status` may be `superseded`); `in_force_on` is absent on any other question. The response is returned unchanged. Test: `tests/unit/api/AskAPI.test.js`.
 - UX-EFFECTS-ALL-DECISIONS-VIEW-1 (2026-12-01): `DecisionAPI.getDecisionMap({ limit })` reads `GET /memory/decisions/effects/map`; types `DecisionMap`, `MapInfo`, node `area`, edge kinds `contradicts` and `scoped`.
