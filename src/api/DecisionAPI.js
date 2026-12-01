@@ -62,10 +62,10 @@ function nameRefusal(error) {
   const inner = error?.detail?.detail;
   if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
     if (typeof inner.code === 'string' && inner.code) error.code = inner.code;
-    error.reason = typeof inner.message === 'string' ? inner.message : error.message;
+    error.reason = typeof inner.message === 'string' ? inner.message : error.message; // diag-door: scrubbed-service-text
     error.retryable = inner.retryable === true;
   } else if (error && typeof error === 'object') {
-    error.reason = typeof inner === 'string' ? inner : error.message;
+    error.reason = typeof inner === 'string' ? inner : error.message; // diag-door: scrubbed-service-text
     error.retryable = false;
   }
   return error;

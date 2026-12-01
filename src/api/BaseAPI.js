@@ -1,6 +1,6 @@
 import { fetchWithRecovery } from '../fetch/recovery.js';
 import { abortError, throwIfAborted } from './abort.js';
-import { redactDeep, redactText, secretsOf } from '../auth/redact.js';
+import * as diag from '../diagnostics.js';
 import { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError } from '../errors/APIError.js';
 
 function isRawBody(body) {
@@ -23,6 +23,21 @@ function isRawBody(body) {
  */
 function isAbortError(error) {
   return error?.name === 'AbortError';
+}
+
+/** `Network request failed: <class> (<code>)`: the transport's own text never reaches the message. */
+function networkMessage(error) {
+  const text = diag.summary(error);
+  return text.startsWith('Network request failed: ') ? text : `Network request failed: ${text}`;
+}
+
+/** Read a 2xx body; a reader throw (a JSON parse error quotes the body) becomes an SDK error with no body text. */
+async function readBody(response, kind) {
+  try {
+    return await response[kind]();
+  } catch (thrown) {
+    throw new APIError(`Response body could not be read: ${diag.describe(thrown)}`, response.status, 'invalid_response');
+  }
 }
 
 /** True when `error` is the reason of the caller's own aborted signal (a custom reason keeps its own name). */
@@ -80,7 +95,7 @@ export class BaseAPI {
     try {
       const response = await fetchWithRecovery(this.auth, retry => {
         checkScope?.();
-        return this.fetchFn(url, this.auth.getRequestOptions({
+        return this.fetchFn(url, this.auth.getRequestOptions({ // diag-door: guarded-by-recovery
           ...config, headers: this.auth.getAuthHeaders(headers),
           ...(retry ? { __isRetry: true } : {})
         }));
@@ -99,13 +114,13 @@ export class BaseAPI {
         throw await this._handleError(response);
       }
 
-      return await response.json();
+      return await readBody(response, 'json');
     } catch (error) {
       checkScope?.();
       if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
-      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error;
-      if (isAbortError(error) || isSignalReason(error, options.signal)) throw error;
-      throw new APIError(redactText(error.message, secretsOf(this.auth)), 0, 'network_error');
+      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
+      if (isAbortError(error) || isSignalReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
+      throw new APIError(networkMessage(error), 0, 'network_error');
     }
   }
 
@@ -130,7 +145,7 @@ export class BaseAPI {
     const config = this.auth.getRequestOptions({ ...options, headers });
 
     try {
-      const response = await fetchWithRecovery(this.auth, retry => this.fetchFn(
+      const response = await fetchWithRecovery(this.auth, retry => this.fetchFn( // diag-door: guarded-by-recovery
         url, this.auth.getRequestOptions({
           ...config, headers: this.auth.getAuthHeaders(headers),
           ...(retry ? { __isRetry: true } : {})
@@ -145,12 +160,12 @@ export class BaseAPI {
         throw await this._handleError(response);
       }
 
-      return await response.arrayBuffer();
+      return await readBody(response, 'arrayBuffer');
     } catch (error) {
       if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
-      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error;
-      if (isAbortError(error) || isSignalReason(error, options.signal)) throw error;
-      throw new APIError(redactText(error.message, secretsOf(this.auth)), 0, 'network_error');
+      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
+      if (isAbortError(error) || isSignalReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
+      throw new APIError(networkMessage(error), 0, 'network_error');
     }
   }
 
@@ -189,18 +204,17 @@ export class BaseAPI {
 
     try {
       if (contentType?.includes('application/json')) {
-        errorData = await response.json();
+        errorData = await response.json(); // diag-door: throw-discarded
       } else {
-        errorData = { message: await response.text() };
+        errorData = { message: await response.text() }; // diag-door: throw-discarded
       }
     } catch {
       errorData = { message: `HTTP ${response.status}` };
     }
 
-    // An upstream body can echo the request headers: the credential never reaches the message or `detail`.
-    const secrets = secretsOf(this.auth);
-    errorData = redactDeep(errorData, secrets);
-    const message = redactText(this._extractMessage(errorData, response.status), secrets);
+    // An upstream body can echo the request headers: the deny layer scrubs `detail` and the message at any depth.
+    errorData = diag.scrubValue(errorData);
+    const message = diag.scrubText(this._extractMessage(errorData, response.status));
     let error;
     if (response.status === 409 && errorData?.detail?.error_code === DecisionHistoryProtectedError.code) {
       error = new DecisionHistoryProtectedError(message, errorData);
@@ -234,11 +248,11 @@ export class BaseAPI {
     const detail = errorData?.detail;
     if (typeof detail === 'string') return detail;
     if (detail && typeof detail === 'object') {
-      if (typeof detail.message === 'string') return detail.message;
+      if (typeof detail.message === 'string') return detail.message; // diag-door: scrubbed-service-text
       if (typeof detail.code === 'string') return detail.code;
       if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') return detail[0].msg;
     }
-    if (typeof errorData?.message === 'string') return errorData.message;
+    if (typeof errorData?.message === 'string') return errorData.message; // diag-door: scrubbed-service-text
     return `HTTP ${status}`;
   }
 }

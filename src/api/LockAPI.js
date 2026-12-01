@@ -34,7 +34,7 @@ export class LockAPI {
         // caller never mistakes coordinator uncertainty for ordinary contention.
         return null;
       }
-      throw error;
+      throw error; // diag-door: sdk-made-or-caller-reason
     }
   }
 
@@ -58,7 +58,7 @@ export class LockAPI {
       if (error?.status === 409 && error.detail?.detail?.reason === 'not_owner') {
         return null;
       }
-      throw error;
+      throw error; // diag-door: sdk-made-or-caller-reason
     }
   }
 
@@ -78,7 +78,7 @@ export class LockAPI {
       if (error?.status === 409 && error.detail?.detail?.reason === 'not_owner') {
         return false;
       }
-      throw error;
+      throw error; // diag-door: sdk-made-or-caller-reason
     }
   }
 }

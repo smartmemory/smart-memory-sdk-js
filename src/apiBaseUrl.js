@@ -1,3 +1,4 @@
+import * as diag from './diagnostics.js';
 // API base URL resolution, owned by the SDK (DRY-FRONTEND-1).
 //
 // The factory receives the app's bundler env object (`import.meta.env`) and an
@@ -9,7 +10,7 @@
 const LOCAL_API_BASE_URL = 'http://localhost:9001';
 const SAME_ORIGIN = 'same-origin';
 
-const defaultWarn = (message) => console.warn(message);
+const defaultWarn = (message) => diag.warn(message);
 
 function toOriginFn(origin) {
   if (origin === undefined) return () => window.location.origin;

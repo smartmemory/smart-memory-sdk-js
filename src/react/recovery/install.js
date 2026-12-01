@@ -6,6 +6,7 @@
 import { captureException } from '../analytics/client.js';
 import { reloadOnceForChunkError, scheduleChunkReloadReset } from './chunkReload.js';
 import { classifyError } from './classify.js';
+import * as diag from '../../diagnostics.js';
 
 /** Window event that asks RecoveryBoundary to show the "new version available" banner. */
 export const NEW_VERSION_EVENT = 'sm:new-version-available';
@@ -14,8 +15,8 @@ let installed = null;
 
 /** One log line per recovery: console.warn plus PostHog exception capture when the app has a client. */
 export function logRecovery(app, operation, err) {
-  const message = err && err.message ? err.message : String(err);
-  console.warn(`[recovery] ${app}: ${operation}: ${message}`);
+  const message = err && err.message ? err.message : String(err); // diag-door: app-error-text
+  diag.warn(`[recovery] ${app}: ${operation}: ${message}`);
   captureException(err instanceof Error ? err : new Error(message), {
     source: app,
     component: 'RecoveryBoundary',

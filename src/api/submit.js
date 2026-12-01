@@ -9,6 +9,7 @@ import { APIError } from '../errors/APIError.js';
 import { AdmissionConflictError, SubmitScopeChangedError } from '../errors/ReceiptErrors.js';
 import { admissionErrorOf } from './receipt.js';
 import { sleepUnlessAborted, throwIfAborted } from './abort.js';
+import * as diag from '../diagnostics.js';
 
 export const MAX_ATTEMPTS = 4;
 export const BACKOFF_WINDOWS_MS = Object.freeze([200, 400, 800]);
@@ -16,8 +17,7 @@ export const RETRYABLE_STATUS = Object.freeze([408, 429, 500, 502, 503, 504]);
 export const GENERATED_KEY_RE = /^sm2_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const CALLER_KEY_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 
-function uuidV4() {
-  const c = globalThis.crypto;
+function uuidV4(c = globalThis.crypto) {
   if (typeof c?.randomUUID === 'function') return c.randomUUID().toLowerCase();
   if (typeof c?.getRandomValues === 'function') {
     const b = c.getRandomValues(new Uint8Array(16));
@@ -33,6 +33,28 @@ function uuidV4() {
 /** `sm2_` + lowercase UUID v4: the exact generated format the service requires of SDK-minted keys. */
 export function newIdempotencyKey() {
   return `sm2_${uuidV4()}`;
+}
+
+/**
+ * Node without global Web Crypto (Node 18, or `--no-experimental-global-webcrypto`): the save path reads
+ * `node:crypto`'s `webcrypto` instead. Browsers and Node >= 19 never take this path.
+ */
+async function nodeWebCrypto() {
+  if (typeof globalThis.crypto?.getRandomValues === 'function') return globalThis.crypto;
+  if (typeof globalThis.process?.versions?.node !== 'string') return undefined;
+  const specifier = 'node:crypto';
+  try {
+    const mod = await import(/* @vite-ignore */ specifier);
+    return mod.webcrypto ?? mod.default?.webcrypto;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `resolveIdempotencyKey` for the save path: also mints a key on Node without global Web Crypto. */
+export async function resolveIdempotencyKeyForSave(provided) {
+  if (provided !== undefined && provided !== null) return resolveIdempotencyKey(provided);
+  return `sm2_${uuidV4(await nodeWebCrypto())}`;
 }
 
 /** The caller's key when given (1-128 chars of `[A-Za-z0-9._:-]`), else a fresh generated one. */
@@ -84,31 +106,43 @@ export async function submitWithRetry(send, { idempotencyKey, deadlineMs = Infin
       return await send();
     } catch (error) {
       const fail = (reason) => {
-        if (error && typeof error === 'object') error.idempotencyKey = idempotencyKey;
-        console.warn(`[save] giving up after ${attempt} attempt(s) with key ${idempotencyKey}: ${reason}; reuse the key for an explicit retry`);
-        throw error;
+        attachKey(error, idempotencyKey, signal);
+        diag.warn(`[save] giving up after ${attempt} attempt(s) with key ${idempotencyKey}: ${reason}; reuse the key for an explicit retry`);
+        throw error; // diag-door: sdk-made-or-caller-reason
       };
       if (!isRetryable(error)) {
-        if (error && typeof error === 'object') error.idempotencyKey = idempotencyKey;
-        throw error;
+        attachKey(error, idempotencyKey, signal);
+        throw error; // diag-door: sdk-made-or-caller-reason
       }
-      if (attempt >= MAX_ATTEMPTS) fail(`attempts exhausted (${error.message})`);
+      if (attempt >= MAX_ATTEMPTS) fail(`attempts exhausted (${diag.describe(error)})`);
       let delay = random() * BACKOFF_WINDOWS_MS[attempt - 1];
       if ((error.status === 429 || error.status === 503) && Number.isFinite(error.retryAfterMs)) {
         delay = Math.max(delay, error.retryAfterMs);
       }
       if (now() - start + delay > deadlineMs) fail('the retry delay does not fit the caller deadline');
-      console.warn(`[save] attempt ${attempt} failed (${error.status || 'transport loss'}); retrying with the same key in ${Math.round(delay)} ms`);
+      diag.warn(`[save] attempt ${attempt} failed (${error.status || 'transport loss'}); retrying with the same key in ${Math.round(delay)} ms`);
       try {
         await (signal ? sleep(delay, signal) : sleep(delay));
         throwIfAborted(signal); // a `sleep` that ignores the signal still cannot start another attempt
       } catch (abort) {
-        if (abort && typeof abort === 'object') abort.idempotencyKey = idempotencyKey;
-        throw abort;
+        attachKey(abort, idempotencyKey, signal);
+        throw abort; // diag-door: sdk-made-or-caller-reason
       }
       attempt += 1;
     }
   }
+}
+
+/**
+ * Attach the key to an SDK-made error so an explicit retry can reuse it. The caller's own abort reason is never
+ * touched (identity and contents kept, frozen or not); a caller that cancels passes its own `idempotencyKey` to
+ * retry under the same key.
+ */
+function attachKey(error, idempotencyKey, signal) {
+  if (!error || typeof error !== 'object') return;
+  if (signal?.aborted && error === signal.reason) return;
+  if (!Object.isExtensible(error)) return;
+  try { error.idempotencyKey = idempotencyKey; } catch { /* a non-writable property keeps the error as is */ }
 }
 
 /** Bind a logical submission to its auth scope, while permitting same-session token refresh. */
@@ -135,7 +169,7 @@ export function mapAdmissionError(error, { expectedRevision = null } = {}) {
   if (!(error instanceof APIError) || error.status !== 409) return error;
   const found = admissionErrorOf(error.detail);
   if (!found) return error;
-  const mapped = new AdmissionConflictError(found.found.message || found.found.code, found.found.code, {
+  const mapped = new AdmissionConflictError(diag.scrubText(found.found.message || found.found.code), found.found.code, {
     status: 409,
     detail: error.detail,
     expectedRevision: found.body.expected_revision ?? expectedRevision,

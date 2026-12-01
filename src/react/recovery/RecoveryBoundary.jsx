@@ -14,6 +14,7 @@ import {
 } from './chunkReload.js';
 import { classifyError } from './classify.js';
 import { installRecovery, logRecovery, NEW_VERSION_EVENT } from './install.js';
+import * as diag from '../../diagnostics.js';
 
 const boxStyle = {
   minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24,
@@ -108,7 +109,7 @@ export class RecoveryBoundary extends React.Component {
       }
       return;
     }
-    if (info && info.componentStack) console.warn(`[recovery] ${app}: component stack:${info.componentStack}`);
+    if (info && info.componentStack) diag.warn(`[recovery] ${app}: component stack:${info.componentStack}`);
     logRecovery(app, 'render', error);
     if (typeof this.props.onError === 'function') this.props.onError(error, info);
   }

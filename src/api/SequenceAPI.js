@@ -58,7 +58,7 @@ export class SequenceAPI {
       return result?.value ?? null;
     } catch (error) {
       if (error?.status === 404) return null;
-      throw error;
+      throw error; // diag-door: sdk-made-or-caller-reason
     }
   }
 }

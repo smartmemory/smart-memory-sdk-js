@@ -18,7 +18,8 @@
 import { decodeReceipt, legacyNoStatus } from './receipt.js'; // legacyNoStatus: TODO(SVC-INGEST-WAIT-STATUS-1)
 import { awaitReceipt } from './awaitReceipt.js';
 import { throwIfAborted } from './abort.js';
-import { resolveIdempotencyKey, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
+import { resolveIdempotencyKeyForSave, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
+import * as diag from '../diagnostics.js';
 
 let warnedLegacyDocumentIngest = false;
 
@@ -66,7 +67,7 @@ export class MemoryAPI {
    */
   async _save(path, body, { idempotencyKey, method = 'post', expectedRevision, legacyBridge = false, signal } = {}) {
     throwIfAborted(signal); // before a key is minted, so a cancelled save needs no secure random source
-    const key = resolveIdempotencyKey(idempotencyKey);
+    const key = await resolveIdempotencyKeyForSave(idempotencyKey);
     const request = snapshotRequest({ ...body, idempotency_key: key });
     const guard = submissionOptions(this.api);
     const options = signal ? { ...(guard || {}), signal } : guard;
@@ -641,7 +642,7 @@ export class MemoryAPI {
       }
       source = legacySource;
       if (!warnedLegacyDocumentIngest) {
-        console.warn('ingestDocument(content, { source }) is deprecated; content and title are ignored by the service. Pass the URL as the first argument.');
+        diag.warn('ingestDocument(content, { source }) is deprecated; content and title are ignored by the service. Pass the URL as the first argument.');
         warnedLegacyDocumentIngest = true;
       }
     }

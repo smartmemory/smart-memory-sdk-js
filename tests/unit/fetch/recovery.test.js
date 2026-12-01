@@ -103,7 +103,8 @@ it('does not retry after cancellation during a shared refresh', async () => {
   await expect(createAuthFetch(auth)('https://service.test/memory/job', { signal: controller.signal }))
     .rejects.toMatchObject({ name: 'AbortError' });
   expect(transport).toHaveBeenCalledTimes(2);
-  expect(auth.currentToken).toBe('new');
+  // The shared refresh is not cancelled by one caller's abort: it still completes (a few microtasks later).
+  await vi.waitFor(() => expect(auth.currentToken).toBe('new'));
 });
 it('shares concurrent refreshes across transports', async () => {
   let release;
@@ -151,7 +152,8 @@ it('exposes one observable and retains failures until the affected source recove
 });
 it('does not replay a mutation on a network error', async () => {
   transport.mockRejectedValueOnce(new Error('network down'));
-  await expect(paths.fetch()).rejects.toThrow('network down');
+  // fix r2: the transport's own text never leaves the SDK; a fresh TypeError (as fetch throws) names its class only.
+  await expect(paths.fetch()).rejects.toThrow('Network request failed: Error');
   expect(transport).toHaveBeenCalledOnce();
   expect(auth.currentToken).toBe('expired');
 });

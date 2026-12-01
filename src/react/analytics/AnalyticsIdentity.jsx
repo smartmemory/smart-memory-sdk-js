@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import posthog from 'posthog-js';
+import * as diag from '../../diagnostics.js';
 
 function activeClient() {
   if (!posthog || posthog.__loaded !== true) {
@@ -17,7 +18,7 @@ function warnNotLoaded() {
     return;
   }
   warnedNotLoaded = true;
-  console.warn(
+  diag.warn(
     '[analytics] identify skipped: posthog-js client is not loaded '
     + '(init posthog at module scope before rendering, not inside PostHogProvider apiKey)',
   );

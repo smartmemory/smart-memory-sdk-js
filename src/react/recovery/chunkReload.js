@@ -1,3 +1,4 @@
+import * as diag from '../../diagnostics.js';
 // Lifted from smart-memory-web src/lib/chunkReload.js (WEB-STALE-CHUNK-AFTER-DEPLOY-1,
 // WEB-STALE-CHUNK-PREVENTED-IMPORT-1) into the SDK so every app shares it (WEB-BLANK-AFTER-IDLE-1).
 //
@@ -41,12 +42,12 @@ export function isChunkReloadInFlight() {
 export function isChunkLoadError(err) {
   if (!err) return false;
   if (err.name === 'ChunkLoadError') return true;
-  const message = typeof err === 'string' ? err : String(err.message || '');
+  const message = typeof err === 'string' ? err : String(err.message || ''); // diag-door: classify-only
   return CHUNK_MESSAGES.some((m) => message.includes(m));
 }
 
 function failedUrl(err) {
-  const message = typeof err === 'string' ? err : String((err && err.message) || '');
+  const message = typeof err === 'string' ? err : String((err && err.message) || ''); // diag-door: classify-only
   const match = message.match(/https?:\/\/\S+|\/assets\/\S+/);
   return match ? match[0] : 'unknown';
 }
@@ -66,22 +67,22 @@ export function reloadOnceForChunkError(reason, err) {
     if (raw) {
       const at = Number(raw.slice(raw.lastIndexOf('|') + 1));
       if (Number.isFinite(at) && Date.now() - at < CHUNK_RELOAD_WINDOW_MS) {
-        console.warn(`chunkReload: ${reason} failed again after a reload (${url}), not reloading`);
+        diag.warn(`chunkReload: ${reason} failed again after a reload (${url}), not reloading`);
         return false;
       }
     }
     storage.setItem(CHUNK_RELOAD_FLAG, `${window.location.pathname}|${Date.now()}`);
   } catch {
-    console.warn(`chunkReload: ${reason} (${url}) but sessionStorage is unavailable, not reloading to avoid a loop`);
+    diag.warn(`chunkReload: ${reason} (${url}) but sessionStorage is unavailable, not reloading to avoid a loop`);
     return false;
   }
-  console.warn(`chunkReload: ${reason} (${url}), reloading once to pick up the new version`);
+  diag.warn(`chunkReload: ${reason} (${url}), reloading once to pick up the new version`);
   reloadInFlightUntil = Date.now() + CHUNK_RELOAD_INFLIGHT_MS;
   try {
     window.location.reload();
   } catch (e) {
     reloadInFlightUntil = 0;
-    console.warn(`chunkReload: reload failed (${url}), not hiding errors`, e);
+    diag.warn(`chunkReload: reload failed (${url}), not hiding errors`, e);
     return false;
   }
   return true;

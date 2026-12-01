@@ -45,7 +45,7 @@ export class SummaryAPI {
       return await this.api.get('/memory/summary/latest');
     } catch (e) {
       if (e?.status === 404) return null;
-      throw e;
+      throw e; // diag-door: sdk-made-or-caller-reason
     }
   }
 
@@ -55,7 +55,7 @@ export class SummaryAPI {
       return await this.api.get(`/memory/summary/${snapshotId}`);
     } catch (e) {
       if (e?.status === 404) return null;
-      throw e;
+      throw e; // diag-door: sdk-made-or-caller-reason
     }
   }
 
@@ -65,7 +65,7 @@ export class SummaryAPI {
       return await this.api.get(`/memory/summary/${snapshotId}/markdown`);
     } catch (e) {
       if (e?.status === 404) return null;
-      throw e;
+      throw e; // diag-door: sdk-made-or-caller-reason
     }
   }
 
@@ -88,7 +88,7 @@ export class SummaryAPI {
       return await this.api.get(`/memory/summary/delta${suffix}`);
     } catch (e) {
       if (e?.status === 404) return null;
-      throw e;
+      throw e; // diag-door: sdk-made-or-caller-reason
     }
   }
 

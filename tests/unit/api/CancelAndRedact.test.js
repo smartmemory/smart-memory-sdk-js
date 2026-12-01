@@ -24,7 +24,8 @@ describe('cancellation (SDK-JS-NODE-CALLER-1 fix r1, MEDIUM 3 and 4, LOW 1)', ()
     const failure = await client.memories.create({ content: 'x', usePipeline: false, signal: ac.signal }).catch(e => e);
     expect(performance.now() - started).toBeLessThan(1000); // the 5 s wait did not run
     expect(failure).toBe(reason);
-    expect(failure.idempotencyKey).toMatch(/^sm2_/); // an earlier attempt may have stored it: the key is kept for an explicit retry
+    // fix r2 (delta M3): the caller's own reason is never mutated; a caller that cancels passes its own key to retry.
+    expect(Object.prototype.hasOwnProperty.call(failure, 'idempotencyKey')).toBe(false);
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
@@ -87,7 +88,8 @@ describe('the bearer credential never reaches a diagnostic (SDK-JS-NODE-CALLER-1
     const failure = await client.memories.search('x').catch(e => e);
     expect(failure.name).toBe('APIError');
     expect(failure.status).toBe(0);
-    expect(failure.message).toContain('socket hang up'); // the diagnostic itself is kept
+    // fix r2: allow-only, the transport's own text is dropped; the class name is kept.
+    expect(failure.message).toBe('Network request failed: Error');
     expect(JSON.stringify([failure.message, failure.detail, failure.stack?.split('\n')[0]])).not.toContain(KEY);
     expect(warn).toHaveBeenCalled();
     expect(warned()).not.toContain(KEY);

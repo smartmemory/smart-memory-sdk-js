@@ -66,9 +66,9 @@ export class VectorAPI {
     } catch (error) {
       const Typed = error instanceof APIError ? TYPED_ERRORS[error.status] : undefined;
       if (Typed && !(error instanceof Typed)) {
-        throw new Typed(error.message, error.status, error.detail);
+        throw new Typed(error.message, error.status, error.detail); // diag-door: sdk-error-field
       }
-      throw error;
+      throw error; // diag-door: sdk-made-or-caller-reason
     }
   }
 

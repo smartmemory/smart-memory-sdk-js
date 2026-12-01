@@ -24,7 +24,8 @@ import { APIError } from '../errors/APIError.js';
 import { StageChainError, STAGE_CHAIN_CODES, UnsupportedReceiptError } from '../errors/ReceiptErrors.js';
 import { decodeReceipt } from './receipt.js';
 import { awaitReceipt } from './awaitReceipt.js';
-import { resolveIdempotencyKey, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
+import { resolveIdempotencyKeyForSave, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
+import * as diag from '../diagnostics.js';
 
 const MAX_TRACKED_RUNS = 1000;
 
@@ -42,14 +43,14 @@ export class PipelineAPI {
   async _stage(stage, request) {
     const runId = request?.run_id;
     if (typeof runId === 'string' && this._receiptRunIds.has(runId)) {
-      console.warn(`[pipeline] ${stage} refused: run_id ${runId} is a receipt run, not a pipeline_state_run_id`);
+      diag.warn(`[pipeline] ${stage} refused: run_id ${runId} is a receipt run, not a pipeline_state_run_id`);
       throw new StageChainError(
         'receipt.run_id is the execution handle; pass result.pipeline_state_run_id (use chainRequest)',
         'stage_chain_invalid', { run_id: runId }
       );
     }
     const { idempotencyKey, ...rest } = request ?? {};
-    const key = resolveIdempotencyKey(idempotencyKey);
+    const key = await resolveIdempotencyKeyForSave(idempotencyKey);
     const body = snapshotRequest({ ...rest, idempotency_key: key });
     const path = `/memory/pipeline/${stage}`;
     const options = submissionOptions(this.api);
@@ -98,7 +99,7 @@ export class PipelineAPI {
     const fail = (message, code, retryable = false) => {
       const error = new StageChainError(message, code, { run_id: done.run_id, retryable });
       error.receipt = done;
-      console.warn(`[pipeline] chain refused (${code}) for run_id=${done.run_id}: ${message}`);
+      diag.warn(`[pipeline] chain refused (${code}) for run_id=${done.run_id}: ${message}`);
       return error;
     };
     if (done.subject?.kind !== 'stage_job') throw (fail('receipt is not a stage_job', 'stage_chain_invalid'));
@@ -255,7 +256,7 @@ function mapStageError(error, { run_id: fallbackRunId = null } = {}) {
   if (error instanceof UnsupportedReceiptError) {
     // ST33: an unsupported receipt major or mandatory state is a public stage-chain refusal; the
     // authorized handle and the decoder's own code/field/value stay on the error.
-    const mapped = new StageChainError(error.message, 'unsupported_receipt_version', {
+    const mapped = new StageChainError(error.message, 'unsupported_receipt_version', { // diag-door: sdk-error-field
       detail: { decoder_code: error.code, field: error.field, value: error.value },
       run_id: error.run_id ?? fallbackRunId,
     });
@@ -264,13 +265,13 @@ function mapStageError(error, { run_id: fallbackRunId = null } = {}) {
     mapped.field = error.field;
     mapped.value = error.value;
     mapped.raw = error.raw;
-    mapped.cause = error;
-    console.warn(`[pipeline] unsupported receipt (${error.code}) mapped to StageChainError unsupported_receipt_version, run_id=${mapped.run_id}`);
+    mapped.cause = error; // diag-door: sdk-error-field
+    diag.warn(`[pipeline] unsupported receipt (${error.code}) mapped to StageChainError unsupported_receipt_version, run_id=${mapped.run_id}`);
     return mapped;
   }
   const body = error.detail?.detail && typeof error.detail.detail === 'object' ? error.detail.detail : error.detail;
   if (!body || typeof body !== 'object' || !STAGE_CHAIN_CODES.includes(body.code)) return error;
-  const mapped = new StageChainError(body.message || body.code, body.code, {
+  const mapped = new StageChainError(body.message || body.code, body.code, { // diag-door: scrubbed-service-text
     status: error.status, detail: error.detail, run_id: body.run_id ?? null, retryable: body.retryable === true,
   });
   if (error.idempotencyKey) mapped.idempotencyKey = error.idempotencyKey;

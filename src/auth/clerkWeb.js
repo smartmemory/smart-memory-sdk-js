@@ -1,3 +1,4 @@
+import * as diag from '../diagnostics.js';
 export const CLERK_APPEARANCE = {
   variables: {
     colorBackground: 'transparent',
@@ -63,19 +64,21 @@ export async function exchangeClerkSession({
   if (!clerkToken) {
     throw new Error('Missing Clerk token after retries');
   }
-  const resp = await fetch(`${apiBaseUrl}/auth/clerk/session`, {
+  diag.remember(clerkToken);
+  const resp = await diag.guard(() => fetch(`${apiBaseUrl}/auth/clerk/session`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${clerkToken}` },
     credentials: 'include',
-  });
+  }));
   if (!resp.ok) {
-    const detail = await resp.text().catch(() => '');
-    throw new Error(detail || `Session bootstrap failed (${resp.status})`);
+    // Service text kept for the caller: the deny layer removes the Clerk token and any credential it echoes.
+    const detail = await resp.text().catch(() => ''); // diag-door: throw-discarded
+    throw new Error(diag.scrubText(detail) || `Session bootstrap failed (${resp.status})`);
   }
   const workspaceId = resp.headers.get('x-sm-workspace-id');
   return {
     response: resp,
-    accessToken: resp.headers.get('x-sm-access-token'),
+    accessToken: diag.remember(resp.headers.get('x-sm-access-token')),
     workspaceId,
     teamId: workspaceId,
   };
