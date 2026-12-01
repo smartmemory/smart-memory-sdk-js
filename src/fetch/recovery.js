@@ -11,7 +11,8 @@ function untilAborted(work, signal) {
     signal.addEventListener('abort', onAbort, { once: true });
     promise.then(
       value => { signal.removeEventListener('abort', onAbort); resolve(value); },
-      error => { signal.removeEventListener('abort', onAbort); reject(error); }
+      // `work` is AuthCore's refresh or session check: it rejects only with SDK-made errors.
+      error => { signal.removeEventListener('abort', onAbort); reject(error); } // diag-door: sdk-made-only
     );
   });
 }
