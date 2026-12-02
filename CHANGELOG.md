@@ -1,3 +1,10 @@
+## Unreleased - `memories.askStream`: Ask's facts first, then the answer's words (PERF-FIX-ASK-STREAM-1, 2026-12-03)
+
+- feat (`src/api/MemoryAPI.js`): `askStream(question, { limit, reasoning, signal })` reads `POST /memory/ask/stream` and yields `{ event, data }`: `facts` once (before the server calls the model), `answer_delta` (`{ text }`) as the words arrive, then `done`, exactly what `ask` resolves to. Errors are `ask`'s `APIError`: before the first event, or in place of `done` when the stream ends with an `error` event (then drop the facts you showed).
+- `src/api/sse.js` `readEvents(response)`: a fetch-body server-sent events reader. `BaseAPI.request` takes an internal `__rawResponse` option that returns the open 2xx response with the same auth, retry and error handling.
+- test: `tests/unit/api/AskStream.test.js` (a local HTTP server replays the route's frames in 7-byte chunks, a split multi-byte character included: event order, the request sent, an `error` frame thrown as the JSON route's `APIError`, a 400 before any event).
+- fix r1 (pre-land review, the owner's pick (a)): `askStream`'s JSDoc states the server's hide rule: a question already in flight when a workspace is hidden may finish; every question started after the hide is refused. Nothing after the final recheck fails open (an `error`, thrown, never `done`).
+
 ## 2.0.19
 
 - Version copied from the smartmemory-core 2.0.19 release (single-source lockstep).
