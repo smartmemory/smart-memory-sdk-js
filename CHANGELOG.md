@@ -3,6 +3,7 @@
 - `MemoryAPI.ask` passes `answer_lead`, `related_decisions` and `related_notes` (`[{id, text}]`) through from the hosted response; JSDoc and `types/gen/api/MemoryAPI.d.ts` describe them. `answer` is unchanged.
 - test: `tests/unit/api/AskAPI.test.js`.
 - fix r1: `answer_notice` (lines appended to `answer` after composition) is documented and typed.
+- fix r2: `answer_lead`, `related_decisions`, `related_notes` and `answer_notice` are optional properties in the `ask()` result type (absent on Lite and older servers), so an older saved result still type-checks; pinned in `tests/types/consumer.ts`.
 
 ## Unreleased
 

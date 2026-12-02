@@ -78,3 +78,9 @@ new SaveReceipt();
 import type { DecisionEffectsSnapshot } from '@smartmemory/sdk-js/decisionEffects';
 type SnapshotEdgeType = DecisionEffectsSnapshot['data']['edges'][number]['type'];
 export const edgeLabel: Record<SnapshotEdgeType, string> = { depends_on: 'a', comes_from: 'b', supersedes: 'c' };
+
+// DEMO-1204-ASK-RELATED-LISTS-1: the four related-list fields are absent on Lite and older servers, so an older saved ask
+// result (no such keys) must still be assignable to the public ask result type.
+type AskResult = Awaited<ReturnType<MemoryAPI['ask']>>;
+declare const olderSavedAsk: Omit<AskResult, 'answer_lead' | 'related_decisions' | 'related_notes' | 'answer_notice'>;
+export const restoredAsk: AskResult = olderSavedAsk;
