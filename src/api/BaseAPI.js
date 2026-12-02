@@ -74,7 +74,9 @@ export class BaseAPI {
    * @param {RequestInit & { signal?: AbortSignal }} [options]
    */
   async request(endpoint, options = {}) {
-    const { __submitScopeGuard: checkScope, ...requestOptions } = options;
+    // PERF-FIX-ASK-STREAM-1: `__rawResponse` hands back the open 2xx Response (body unread) for a streamed route;
+    // auth, retry and error handling are the same as for a JSON reply.
+    const { __submitScopeGuard: checkScope, __rawResponse: rawResponse, ...requestOptions } = options;
     options = requestOptions;
     // SDK-JS-NODE-CALLER-1: an already-aborted signal rejects before any request is built or sent.
     throwIfAborted(options.signal);
@@ -101,12 +103,16 @@ export class BaseAPI {
         throw new APIError('Authentication required', 401, 'auth_expired');
       }
 
-      if (response.status === 204) {
-        return null;
-      }
-
       if (!response.ok) {
         throw await this._handleError(response);
+      }
+
+      if (rawResponse) {
+        return response;
+      }
+
+      if (response.status === 204) {
+        return null;
       }
 
       return await readBody(response, 'json');

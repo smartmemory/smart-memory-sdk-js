@@ -18,6 +18,8 @@
 import { decodeReceipt, legacyNoStatus } from './receipt.js'; // legacyNoStatus: TODO(SVC-INGEST-WAIT-STATUS-1)
 import { awaitReceipt } from './awaitReceipt.js';
 import { isCallerReason, throwIfAborted } from './abort.js';
+import { APIError } from '../errors/APIError.js';
+import { readEvents } from './sse.js';
 import { resolveIdempotencyKeyForSave, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
 import * as diag from '../diagnostics.js';
 
@@ -510,6 +512,51 @@ export class MemoryAPI {
     // same body on the wire for the same call.
     if (reasoning !== true) body.reasoning = reasoning;
     return this.api.post('/memory/ask', body);
+  }
+
+  /**
+   * `ask`, streamed (`POST /memory/ask/stream`, PERF-FIX-ASK-STREAM-1): yields `{ event, data }` as they arrive.
+   *
+   * Events, in order: `facts` once, before the server calls the model (`evidence`, `relations`, `decision`,
+   * `lanes_failed`, the hosted no-decision fields, and `answer_pending`: true when the model is called next); then
+   * `answer_delta` (`{ text }`) zero or more times, the answer's words as the model writes them, never the reasoning;
+   * then `done` once, exactly the object `ask` resolves to for the same question. Show `done`'s answer at the end: the
+   * deltas are only an early view of it.
+   *
+   * Errors are `ask`'s: an `APIError` before the first event (a refused question, a server error), or in place of
+   * `done` when the server ends the stream with an `error` event (for example the model failed after the facts were
+   * sent). After such an error, drop the facts you showed.
+   *
+   * @param {string} question
+   * @param {{ limit?: number, reasoning?: boolean, signal?: AbortSignal }} [options]
+   * @returns {AsyncGenerator<{event: 'facts'|'answer_delta'|'done', data: object}>}
+   * @example
+   * for await (const { event, data } of client.memory.askStream('When does the Team plan launch?')) {
+   *   if (event === 'facts') showEvidence(data.evidence);
+   *   else if (event === 'answer_delta') appendWords(data.text);
+   *   else if (event === 'done') showAnswer(data.answer);
+   * }
+   */
+  async *askStream(question, { limit = 5, reasoning = true, signal } = {}) {
+    const body = { question, limit };
+    if (reasoning !== true) body.reasoning = reasoning;
+    const response = await this.api.request('/memory/ask/stream', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: { Accept: 'text/event-stream' },
+      ...(signal ? { signal } : {}),
+      __rawResponse: true
+    });
+    for await (const frame of readEvents(response)) {
+      if (frame.event === 'error') {
+        const status = Number(frame.data?.status) || 500;
+        const errorBody = frame.data?.body ?? {};
+        const detail = errorBody?.detail;
+        throw new APIError(typeof detail === 'string' ? detail : `HTTP ${status}`, status, errorBody);
+      }
+      yield frame;
+      if (frame.event === 'done') return;
+    }
   }
 
   /**
