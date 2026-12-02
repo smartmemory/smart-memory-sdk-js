@@ -1,3 +1,7 @@
+## 2.0.19
+
+- Version copied from the smartmemory-core 2.0.19 release (single-source lockstep).
+
 ## 2.0.18
 
 What changes for a user: ask() passes the related decisions and notes lists through (optional in the TypeScript type, so results saved from older servers still type-check), importOkf can ask to carry loosened settings from an export of the same account, and Node callers get TypeScript types for both entries, an optional abort signal and error messages that never carry a credential. The Node caller work below was first written under a 2.0.12 heading that was never published to npm.
