@@ -383,16 +383,16 @@ export class MemoryAPI {
             in_force_on: (string | undefined);
         } | null);
         lanes_failed: Array<string>;
-        answer_lead?: (string | null) | undefined;
+        answer_lead?: (string | null);
         related_decisions?: Array<{
             id: string;
             text: string;
-        }> | undefined;
+        }>;
         related_notes?: Array<{
             id: string;
             text: string;
-        }> | undefined;
-        answer_notice?: (string | null) | undefined;
+        }>;
+        answer_notice?: (string | null);
     }>;
     /**
      * Get the complete audit answer for one memory (PLAT-AUDITABLE-MEMORY-1).

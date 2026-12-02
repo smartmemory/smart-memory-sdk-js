@@ -74,6 +74,10 @@ export class SmartMemoryClient {
      * @param {Object} [options]
      * @param {boolean} [options.background=false] Answer at once with `{ run_id, status, total, deadline_at }` (HTTP
      *   202) and write in the background; read progress and the result with `okfImportJob(run_id)`.
+     * @param {boolean} [options.carryLoosenedSettings=false] Carry the file's settings that loosen (for example
+     *   `review.supersession = retire`) into this workspace (IMPORT-CARRY-LOOSENED-SETTINGS-1). Honoured only for an API
+     *   key with the `admin:settings` scope importing an export of its own account; otherwise each such setting is named
+     *   in `settings.not_applied` with the reason, and `settings.carry_loosened` says whether it was honoured.
      * @returns {Promise<{ imported: number, failed: number, workspace_id: string, created: number, merged: number,
      *   links_added: number, replacements_restored: number, replacements_not_restored: number, warnings: string[],
      *   vectors_in_file?: number, vectors_reused?: number, vectors_refused?: Object<string, number>,
@@ -81,6 +85,7 @@ export class SmartMemoryClient {
      */
     importOkf(archive: Blob | ArrayBuffer | Uint8Array, options?: {
         background?: boolean | undefined;
+        carryLoosenedSettings?: boolean | undefined;
     }): Promise<{
         imported: number;
         failed: number;

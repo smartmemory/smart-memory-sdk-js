@@ -84,3 +84,7 @@ export const edgeLabel: Record<SnapshotEdgeType, string> = { depends_on: 'a', co
 type AskResult = Awaited<ReturnType<MemoryAPI['ask']>>;
 declare const olderSavedAsk: Omit<AskResult, 'answer_lead' | 'related_decisions' | 'related_notes' | 'answer_notice'>;
 export const restoredAsk: AskResult = olderSavedAsk;
+
+// IMPORT-CARRY-LOOSENED-SETTINGS-1: a TS caller can pass carryLoosenedSettings to importOkf, and may omit it.
+export const importWithCarry = (a: Uint8Array) => client.importOkf(a, { carryLoosenedSettings: true });
+export const importWithoutCarry = (a: Uint8Array) => client.importOkf(a);
