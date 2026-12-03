@@ -1,3 +1,8 @@
+## Unreleased - `decisions.getDigest`: what happened to the team's rules in a window (DECISION-WEEKLY-DIGEST-1, 2026-12-03)
+
+- feat (`src/api/DecisionAPI.js`): `getDigest({ since, until })` reads `GET /memory/decisions/digest`: the rules decided, changed and now in dispute between two times, each with its reason and link, plus `quiet`, `coverage` and `truncated`. A backwards, unreadable or over-long window (over 31 days) is a 400 `invalid_window`. Type in `types/gen/api/DecisionAPI.d.ts`.
+- test: `tests/unit/api/DecisionDigest.test.js` (path, both bounds, a Date sent as UTC, the 400 passed through).
+
 ## 2.0.20
 
 What changes for a user: `memories.askStream` reads the new streaming Ask route (the notes found first, then the answer's words, then the final answer). The generated type files include it.

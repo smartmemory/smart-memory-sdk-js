@@ -17,6 +17,7 @@
  *   GET  /memory/decisions/{decision_id}/history      (STUDIO-DECISION-VIEW-1)
  *   GET  /memory/decisions/{decision_id}/sites        (STUDIO-DECISION-VIEW-1)
  *   GET  /memory/decisions/auto-changes               (STUDIO-DECISION-VIEW-1)
+ *   GET  /memory/decisions/digest                     (DECISION-WEEKLY-DIGEST-1)
  *   GET  /memory/decisions/{decision_id}/causal-chain
  *   POST /memory/decisions/{decision_id}/conflicts
  *
@@ -569,6 +570,19 @@ export class DecisionAPI {
    */
   async listAutoChanges({ since, status, limit, offset } = {}) {
     return readView(this.api, `/memory/decisions/auto-changes${queryString({ since, status, limit, offset })}`);
+  }
+
+  /**
+   * What happened to the team's rules between two times (DECISION-WEEKLY-DIGEST-1): the rules decided, changed and
+   * now in dispute, each with its reason and link. Only rules the whole workspace team can read are listed.
+   * @param {{since: string|Date, until: string|Date}} window `since` inclusive, `until` exclusive, at most 31 days
+   *   apart. A Date is sent as UTC.
+   * @returns {Promise<{since: string, until: string, decided: Array<Object>, changed: Array<Object>,
+   *   conflicts: Array<Object>, quiet: boolean, coverage: Object, truncated: boolean}>}
+   * @throws {APIError} 400 `invalid_window` for a backwards, unreadable or over-long window.
+   */
+  async getDigest({ since, until } = {}) {
+    return readView(this.api, `/memory/decisions/digest${queryString({ since, until })}`);
   }
 
   /**
