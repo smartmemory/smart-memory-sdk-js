@@ -4,6 +4,7 @@
 - `src/api/sse.js` `readEvents(response)`: a fetch-body server-sent events reader. `BaseAPI.request` takes an internal `__rawResponse` option that returns the open 2xx response with the same auth, retry and error handling.
 - test: `tests/unit/api/AskStream.test.js` (a local HTTP server replays the route's frames in 7-byte chunks, a split multi-byte character included: event order, the request sent, an `error` frame thrown as the JSON route's `APIError`, a 400 before any event).
 - fix r1 (pre-land review, the owner's pick (a)): `askStream`'s JSDoc states the server's hide rule: a question already in flight when a workspace is hidden may finish; every question started after the hide is refused. Nothing after the final recheck fails open (an `error`, thrown, never `done`).
+- fix (BUG-FACT-MIRROR-FALKOR-418-WRITE-1 step 5, 2026-12-03): `types/gen/api/MemoryAPI.d.ts` and the new `types/gen/api/sse.d.ts` regenerated with `node scripts/build-types.mjs` so the committed declarations carry `askStream` (`tests/types/upgradeCompat.test.js` was red at `02caedf1443f`).
 
 ## 2.0.19
 

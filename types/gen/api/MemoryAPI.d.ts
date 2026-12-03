@@ -395,6 +395,41 @@ export class MemoryAPI {
         answer_notice?: (string | null);
     }>;
     /**
+     * `ask`, streamed (`POST /memory/ask/stream`, PERF-FIX-ASK-STREAM-1): yields `{ event, data }` as they arrive.
+     *
+     * Events, in order: `facts` once, before the server calls the model (`evidence`, `relations`, `decision`,
+     * `lanes_failed`, the hosted no-decision fields, and `answer_pending`: true when the model is called next); then
+     * `answer_delta` (`{ text }`) zero or more times, the answer's words as the model writes them, never the reasoning;
+     * then `done` once, exactly the object `ask` resolves to for the same question. Show `done`'s answer at the end: the
+     * deltas are only an early view of it.
+     *
+     * Errors are `ask`'s: an `APIError` before the first event (a refused question, a server error), or in place of
+     * `done` when the server ends the stream with an `error` event (for example the model failed after the facts were
+     * sent). After such an error, drop the facts you showed.
+     *
+     * Hide rule: a question already in flight when a workspace is hidden may finish; every question started after the
+     * hide is refused. Nothing after the server's final recheck fails open: when it fails, the stream ends with `error`
+     * (thrown here), never `done`. Facts already received are not recalled by a later hide.
+     *
+     * @param {string} question
+     * @param {{ limit?: number, reasoning?: boolean, signal?: AbortSignal }} [options]
+     * @returns {AsyncGenerator<{event: 'facts'|'answer_delta'|'done', data: object}>}
+     * @example
+     * for await (const { event, data } of client.memory.askStream('When does the Team plan launch?')) {
+     *   if (event === 'facts') showEvidence(data.evidence);
+     *   else if (event === 'answer_delta') appendWords(data.text);
+     *   else if (event === 'done') showAnswer(data.answer);
+     * }
+     */
+    askStream(question: string, options?: {
+        limit?: number;
+        reasoning?: boolean;
+        signal?: AbortSignal;
+    }): AsyncGenerator<{
+        event: "facts" | "answer_delta" | "done";
+        data: object;
+    }>;
+    /**
      * Get the complete audit answer for one memory (PLAT-AUDITABLE-MEMORY-1).
      *
      * Returns the explain-contract shape: identity + origin tier, every belief
