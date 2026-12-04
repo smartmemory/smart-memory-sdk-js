@@ -1,3 +1,7 @@
+## 2.0.21
+
+What changes for a user: `decisions.getDigest({ since, until })` reads the new digest route.
+
 ## Unreleased - `decisions.getDigest`: what happened to the team's rules in a window (DECISION-WEEKLY-DIGEST-1, 2026-12-03)
 
 - feat (`src/api/DecisionAPI.js`): `getDigest({ since, until })` reads `GET /memory/decisions/digest`: the rules decided, changed and now in dispute between two times, each with its reason and link, plus `quiet`, `coverage` and `truncated`. A backwards, unreadable or over-long window (over 31 days) is a 400 `invalid_window`. Type in `types/gen/api/DecisionAPI.d.ts`.
