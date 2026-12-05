@@ -29,7 +29,46 @@ export class AuthAPI {
         default_workspace_id: string | null;
         active_workspace_id: string | null;
     }>;
-    createAPIKey(name: any, scopes: any, expiresInDays?: null): Promise<any>;
-    listAPIKeys(): Promise<any>;
+    /**
+     * Create an API key (`POST /memory/api-keys`). The secret is in the answer once and never again.
+     *
+     * @param {string} name
+     * @param {string[]} scopes
+     * @param {number | null} [expiresInDays]
+     * @param {{ workspaceId?: string | null }} [options] `workspaceId` binds the key to that workspace: it acts
+     *   only there. Leave it out for a key that acts in every workspace its owner reaches. Old calls are unchanged.
+     */
+    createAPIKey(name: string, scopes: string[], expiresInDays?: number | null, options?: {
+        workspaceId?: string | null;
+    }): Promise<any>;
+    /**
+     * List the caller's own API keys (`GET /memory/api-keys`), never the secrets.
+     *
+     * @returns {Promise<Array<{
+     *   id: string,
+     *   key_id: string,
+     *   name: string,
+     *   key_prefix: string,
+     *   scopes: string[],
+     *   last_used_at: string | null,
+     *   expires_at: string | null,
+     *   created_at: string,
+     *   is_active: boolean,
+     *   workspace_id: string | null
+     * }>>} `workspace_id` is the bound workspace, `null` when the key is not bound, and absent when the
+     *   server predates the field.
+     */
+    listAPIKeys(): Promise<Array<{
+        id: string;
+        key_id: string;
+        name: string;
+        key_prefix: string;
+        scopes: string[];
+        last_used_at: string | null;
+        expires_at: string | null;
+        created_at: string;
+        is_active: boolean;
+        workspace_id: string | null;
+    }>>;
     revokeAPIKey(keyId: any): Promise<any>;
 }
