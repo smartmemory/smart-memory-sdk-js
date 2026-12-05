@@ -9,6 +9,11 @@
 - feat: `{ adminOpen: '<reason>' }` on reads opens another member's private workflow on purpose (`X-Workflow-Admin-Open`, logged by the service); without it such an id is a 404 exactly like an id that does not exist. `errorCode(error)` reads the contract code.
 - test: `tests/unit/api/WorkflowAPI.test.js` (every route on the wire, errors), `tests/integration/WorkflowAPI.realuse.test.js` (notes B6 and P1 against a running service; skips with a visible reason without `WF_REALUSE_FILE`).
 
+## Unreleased - `createAPIKey` can bind a key to a workspace (SVC-API-KEY-WORKSPACE-1, 2026-12-05)
+
+- feat (`src/api/AuthAPI.js`): `createAPIKey(name, scopes, expiresInDays, { workspaceId })` sends `workspace_id`; old calls send the same body as before. `listAPIKeys()` rows carry `workspace_id` (`null` = not bound; absent on an older server). Types regenerated.
+- test: `tests/unit/api/api-keys-workspace.test.js`.
+
 ## 2.0.22
 
 - Version copied from the smartmemory-core 2.0.22 release (single-source lockstep).
