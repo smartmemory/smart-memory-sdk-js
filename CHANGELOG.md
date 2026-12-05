@@ -1,3 +1,7 @@
+## 2.0.23
+
+- Version copied from the smartmemory-core 2.0.23 release (single-source lockstep).
+
 ## Unreleased - `workflows`: workflows, placements and moves (SM-WORKFLOW-CLIENTS-1, 2026-12-05)
 
 - feat (`src/api/WorkflowAPI.js`): `client.workflows` with `list`, `create`, `get`, `update`, `listVersions`, `proposeChange`, `accept`, `dismiss`, `archive`, `createPlacement`, `listPlacements`, `getPlacement`, `deletePlacement`, `appendMove`, `listMoves`, `itemPlacements` over the SM-WORKFLOW-SERVICE-1 routes. Bodies and answers keep the contract's snake_case fields. Type in `types/gen/api/WorkflowAPI.d.ts`.
