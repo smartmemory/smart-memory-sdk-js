@@ -1,3 +1,10 @@
+## Unreleased - `workflows`: workflows, placements and moves (SM-WORKFLOW-CLIENTS-1, 2026-12-05)
+
+- feat (`src/api/WorkflowAPI.js`): `client.workflows` with `list`, `create`, `get`, `update`, `listVersions`, `proposeChange`, `accept`, `dismiss`, `archive`, `createPlacement`, `listPlacements`, `getPlacement`, `deletePlacement`, `appendMove`, `listMoves`, `itemPlacements` over the SM-WORKFLOW-SERVICE-1 routes. Bodies and answers keep the contract's snake_case fields. Type in `types/gen/api/WorkflowAPI.d.ts`.
+- feat: `history(itemRef)`: every move of an item across the workflows the caller may see, newest first, each with who, when and which workflow; reads every page and the full move list of a truncated placement.
+- feat: `{ adminOpen: '<reason>' }` on reads opens another member's private workflow on purpose (`X-Workflow-Admin-Open`, logged by the service); without it such an id is a 404 exactly like an id that does not exist. `errorCode(error)` reads the contract code.
+- test: `tests/unit/api/WorkflowAPI.test.js` (every route on the wire, errors), `tests/integration/WorkflowAPI.realuse.test.js` (notes B6 and P1 against a running service; skips with a visible reason without `WF_REALUSE_FILE`).
+
 ## 2.0.22
 
 - Version copied from the smartmemory-core 2.0.22 release (single-source lockstep).

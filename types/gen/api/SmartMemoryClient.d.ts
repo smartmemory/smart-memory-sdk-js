@@ -38,6 +38,7 @@ export class SmartMemoryClient {
     procedureDrift: ProcedureDriftAPI;
     summaries: SummaryAPI;
     locks: LockAPI;
+    workflows: WorkflowAPI;
     sequences: SequenceAPI;
     recall: RecallAPI;
     policy: PolicyAPI;
@@ -158,6 +159,7 @@ import { ProcedureCandidateAPI } from './ProcedureCandidateAPI.js';
 import { ProcedureDriftAPI } from './ProcedureDriftAPI.js';
 import { SummaryAPI } from './SummaryAPI.js';
 import { LockAPI } from './LockAPI.js';
+import { WorkflowAPI } from './WorkflowAPI.js';
 import { SequenceAPI } from './SequenceAPI.js';
 import { RecallAPI } from './RecallAPI.js';
 import { PolicyAPI } from './PolicyAPI.js';

@@ -379,6 +379,22 @@ client.teams.removeMember(teamId, userId);
 client.teams.setMemberReadOnly(teamId, userId, true); // org admin only; responses carry read_only
 ```
 
+### Workflows
+
+Workflows, the items placed on them and every move (SM-WORKFLOW-SERVICE-1 routes). A private workflow is visible only to its owner; another member's id is a 404 like an unknown id. History is append-only.
+
+```javascript
+const wf = await client.workflows.create({
+  name: "Rina's Posts", level: 'private', item_kinds: ['post idea'],
+  stages: [{ label: 'Idea', marker: 'open' }, { label: 'Drafting', marker: 'open' }],
+});
+const { placement } = await client.workflows.createPlacement(wf.id, { kind: 'post idea', id: 'post-why-memory' });
+await client.workflows.appendMove(placement.id, { to: 'Drafting', by: memberId, via: 'ensemble', idempotencyKey: 'draft-1' });
+const history = await client.workflows.history({ kind: 'post idea', id: 'post-why-memory' }); // newest first
+```
+
+Admins open another member's private workflow on purpose with `{ adminOpen: '<reason>' }` (logged). `client.workflows.errorCode(error)` reads the contract error code.
+
 ### Other APIs
 
 ```javascript

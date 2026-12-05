@@ -23,4 +23,6 @@ export const RESERVED_SEGMENTS: Readonly<{
     '/memory/decisions/': Set<string>;
     '/memory/decisions/{id}/depends-on/': Set<any>;
     '/memory/decisions/pending/': Set<string>;
+    '/memory/workflows/': Set<any>;
+    '/memory/placements/': Set<any>;
 }>;
