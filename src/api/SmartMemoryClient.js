@@ -29,6 +29,7 @@ import { ProcedureCandidateAPI } from './ProcedureCandidateAPI.js';
 import { ProcedureDriftAPI } from './ProcedureDriftAPI.js';
 import { SummaryAPI } from './SummaryAPI.js';
 import { LockAPI } from './LockAPI.js';
+import { WorkflowAPI } from './WorkflowAPI.js';
 import { SequenceAPI } from './SequenceAPI.js';
 import { RecallAPI } from './RecallAPI.js';
 import { PolicyAPI } from './PolicyAPI.js';
@@ -76,6 +77,7 @@ export class SmartMemoryClient {
     this.procedureDrift = new ProcedureDriftAPI(baseAPI);
     this.summaries = new SummaryAPI(baseAPI);
     this.locks = new LockAPI(baseAPI);
+    this.workflows = new WorkflowAPI(baseAPI);
     this.sequences = new SequenceAPI(baseAPI);
     this.recall = new RecallAPI(baseAPI);
     this.policy = new PolicyAPI(baseAPI);
