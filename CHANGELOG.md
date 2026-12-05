@@ -1,3 +1,7 @@
+## 2.0.22
+
+- Version copied from the smartmemory-core 2.0.22 release (single-source lockstep).
+
 ## 2.0.21
 
 What changes for a user: `decisions.getDigest({ since, until })` reads the new digest route.
