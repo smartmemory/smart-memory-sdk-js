@@ -402,6 +402,25 @@ export class DecisionAPI {
     /** Remove a dependency from the dependent decision. */
     removeDecisionDependsOn(id: any, targetId: any): Promise<any>;
     /**
+     * Mark a rule the effects read flags "needs review" as "reviewed, still fine" (DECISION-RIPPLE-ALERT-1).
+     * The mark answers the change that flags it now; a later change flags it again, and rules below stay flagged.
+     * @param {string} id the flagged (dependent) decision
+     * @param {string} note why the rule still holds (1-2000 characters)
+     * @returns {Promise<{decision_id: string, source_id: string, change: string,
+     *   change_kind: 'replaced'|'retracted'|'kept_beside', reviewed_by: string|null, reviewed_at: string, note: string}>}
+     * @throws {APIError} 404 for an unknown or foreign decision, 409 `nothing_to_review` when it is not flagged now,
+     *   403 when the workspace's review approval refuses the caller.
+     */
+    markDecisionRippleReviewed(id: string, note: string): Promise<{
+        decision_id: string;
+        source_id: string;
+        change: string;
+        change_kind: "replaced" | "retracted" | "kept_beside";
+        reviewed_by: string | null;
+        reviewed_at: string;
+        note: string;
+    }>;
+    /**
      * Which rule of a decision's chain is in force at each site on one date, in one call (STUDIO-DECISION-VIEW-1).
      * @param {string} decisionId
      * @param {{at?: string|Date, scopes?: Array<{site: string}>}} [options] `at` is the date asked about (default now);
