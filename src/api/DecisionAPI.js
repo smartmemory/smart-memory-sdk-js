@@ -550,7 +550,8 @@ export class DecisionAPI {
    * @returns {Promise<{decision_id: string, source_id: string, change: string,
    *   change_kind: 'replaced'|'retracted'|'kept_beside', reviewed_by: string|null, reviewed_at: string, note: string}>}
    * @throws {APIError} 404 for an unknown or foreign decision, 409 `nothing_to_review` when it is not flagged now,
-   *   403 when the workspace's review approval refuses the caller.
+   *   409 `change_unsettled` when its source was replaced more than 64 times (the effects review row carries
+   *   `chainCut: true`), 403 when the workspace's review approval refuses the caller.
    */
   async markDecisionRippleReviewed(id, note) {
     const path = `/memory/decisions/${pathId(id, '/memory/decisions/')}/ripple-review`;

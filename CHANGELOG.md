@@ -6,6 +6,7 @@
 
 - feat (`src/api/DecisionAPI.js`): `markDecisionRippleReviewed(id, note)` posts to `POST /memory/decisions/{id}/ripple-review` and returns the mark (the change it answers, who, when, the note); 404, 409 `nothing_to_review` and 403 stay typed `APIError`s; an invalid id is refused before fetch. Typings regenerated.
 - test (`tests/unit/api/RippleReview.test.js`, new).
+- fix r1 (review r1 M2, M3): `DecisionEffectsSnapshot.review` and `DecisionMap.review` rows type optional `chainCut?: true` (the source was replaced more than 64 times; a mark cannot settle it); `markDecisionRippleReviewed` documents the 409 `change_unsettled` refusal. History entries stay `Object` (a `ripple_reviewed` entry now carries `answered_change`).
 
 ## Unreleased - `workflows`: workflows, placements and moves (SM-WORKFLOW-CLIENTS-1, 2026-12-05)
 

@@ -36,6 +36,7 @@ it('posts the note to the ripple-review route and returns the mark', async () =>
 
 it.each([
   [409, { detail: { error: 'nothing_to_review', message: 'nothing to review' } }],
+  [409, { detail: { error: 'change_unsettled', message: 'replaced more than 64 times' } }],
   [403, { detail: 'Only a person can approve reviews in this workspace' }],
   [404, { detail: 'Decision not found: dec_b' }],
 ])('keeps the %s refusal typed', async (status, body) => {
