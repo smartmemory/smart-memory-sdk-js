@@ -41,7 +41,7 @@ export interface DecisionEffectsSnapshot {
   policy?: 'save' | 'propose'
   replaces: string[]
   conflicts: { id: string, why: string, freshness: Freshness, resolution?: Settlement }[]
-  review: { id: string, via: string, hop: number, state: 'preview' | 'flagged', freshness: Freshness }[]
+  review: { id: string, via: string, hop: number, state: 'preview' | 'flagged', freshness: Freshness, /** Present only when the source was replaced more than 64 times: later changes were not checked, a review mark cannot settle it. */ chainCut?: true }[]
   freshness: Freshness
   whyPaths?: Record<string, string[]>
   counts: { conflicts: number, replaced: number, to_review: number }
@@ -78,7 +78,7 @@ export interface DecisionMap {
   today: string
   phase: 'standing'
   policy?: 'save' | 'propose'
-  review: { id: string, via: string, hop: number, state: 'flagged', freshness: Freshness }[]
+  review: { id: string, via: string, hop: number, state: 'flagged', freshness: Freshness, /** Present only when the source was replaced more than 64 times: later changes were not checked, a review mark cannot settle it. */ chainCut?: true }[]
   freshness: Freshness
   map: MapInfo
 }
