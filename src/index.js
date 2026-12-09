@@ -28,6 +28,7 @@ export { TemporalAPI } from './api/TemporalAPI.js';
 export { GovernanceAPI } from './api/GovernanceAPI.js';
 export { EvolutionAPI } from './api/EvolutionAPI.js';
 export { ReasoningAPI } from './api/ReasoningAPI.js';
+export { ApprovalRulesAPI } from './api/ApprovalRulesAPI.js';
 export { ReasoningTracesAPI } from './api/ReasoningTracesAPI.js';
 export { OntologyAPI } from './api/OntologyAPI.js';
 export { AnalyticsAPI } from './api/AnalyticsAPI.js';

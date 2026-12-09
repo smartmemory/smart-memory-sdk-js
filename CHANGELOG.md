@@ -10,6 +10,10 @@
 
 - Version copied from the smartmemory-core 2.0.23 release (single-source lockstep).
 
+## Unreleased - approval rules (DECISION-APPROVAL-RULES-1 slice 1, 2026-12-09)
+
+- `client.approvalRules` (`ApprovalRulesAPI`, new): `get()`, `listWaiting({limit, offset})`, `approve(reviewId, {reason})`, `reject(reviewId, {reason})`, one per `/memory/approval-rules` route. A refused approval is a 403 whose `detail.code` is `approval_proposer_cannot_approve` or `approval_admin_required` (show `detail.message` as is); an unknown or another workspace's id is a 404 `approval_not_found`. The rules are set through the workspace settings (`review.hold_types`, `review.approver_role`).
+
 ## Unreleased - `decisions.markDecisionRippleReviewed` (DECISION-RIPPLE-ALERT-1 slice 1, 2026-12-06)
 
 - feat (`src/api/DecisionAPI.js`): `markDecisionRippleReviewed(id, note)` posts to `POST /memory/decisions/{id}/ripple-review` and returns the mark (the change it answers, who, when, the note); 404, 409 `nothing_to_review` and 403 stay typed `APIError`s; an invalid id is refused before fetch. Typings regenerated.
