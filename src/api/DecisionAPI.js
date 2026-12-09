@@ -16,6 +16,7 @@
  *   GET  /memory/decisions/{decision_id}/provenance
  *   GET  /memory/decisions/{decision_id}/history      (STUDIO-DECISION-VIEW-1)
  *   GET  /memory/decisions/{decision_id}/sites        (STUDIO-DECISION-VIEW-1)
+ *   GET  /memory/decisions/site-rules                 (SITE-RULES-ON-DATE-1)
  *   GET  /memory/decisions/auto-changes               (STUDIO-DECISION-VIEW-1)
  *   GET  /memory/decisions/digest                     (DECISION-WEEKLY-DIGEST-1)
  *   GET  /memory/decisions/{decision_id}/causal-chain
@@ -574,6 +575,26 @@ export class DecisionAPI {
   async getSites(decisionId, { at, scopes } = {}) {
     const query = queryString({ at }, (scopes || []).map(scope => ['scope', JSON.stringify(scope)]));
     return readView(this.api, `/memory/decisions/${pathId(decisionId, '/memory/decisions/')}/sites${query}`);
+  }
+
+  /**
+   * Every rule in force at one site on one date, in one call (SITE-RULES-ON-DATE-1).
+   * @param {Object} scope the site to answer for, e.g. `{site: '07'}`; sent once as a JSON `scope`.
+   * @param {{at?: string|Date, asOf?: string|Date}} [options] `at` is the date asked about (default now; a bare
+   *   `YYYY-MM-DD` is that day's UTC midnight); `asOf` answers as the workspace knew it then (default: as known now).
+   *   A Date is sent as UTC.
+   * @returns {Promise<{scope: Object, at: string, as_of: string|null, count: number,
+   *   in_force: Array<Object>, starts_later: Array<Object>, undated: Array<Object>,
+   *   unplaced: Array<{decision_id: string, content: string|null, reason: 'history_withheld'}>}>}
+   *   Each `in_force` / `starts_later` / `undated` row has `decision_id`, `content`, `decision_type`, `domain`,
+   *   `from` (since when at this site), `replaced` (the rule it replaced there) and `next` (the change already
+   *   scheduled there), each `{decision_id, visible, content, from}` or null, `recorded_at`, `recorded_by`,
+   *   `decided_by`. A rule the caller cannot read is never listed or counted.
+   * @throws {APIError} 400 `invalid_scope` or `invalid_at_or_scope`, 503 `decision_scan_cap` past the scan cap.
+   */
+  async getSiteRules(scope, { at, asOf } = {}) {
+    const query = queryString({ scope: JSON.stringify(scope), at, as_of: asOf });
+    return readView(this.api, `/memory/decisions/site-rules${query}`);
   }
 
   /**
