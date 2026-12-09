@@ -42,6 +42,17 @@ const SEARCH_FILTER_NEAR_MISS_OPTIONS = new Set([
   'business_scope', 'valid_at', 'businessScopes', 'scope_go_lives', 'scopeGoLives',
 ]);
 
+
+/** `wait` is `'stored'` or `'extracted'` (docs FULL-ALIGN-1 G11); sent only when set. G98: never `'extracted'` without analysis. */
+function applyWait(body, wait, usePipeline) {
+  if (wait === null || wait === undefined) return;
+  if (wait !== 'stored' && wait !== 'extracted') throw new TypeError(`wait must be 'stored' or 'extracted', got ${JSON.stringify(wait)}`);
+  if (wait === 'extracted' && usePipeline === false) {
+    throw new TypeError("wait: 'extracted' needs usePipeline: true: a save that skips analysis is never extracted");
+  }
+  body.wait = wait;
+}
+
 /** Convert opt-in replacement qualifiers without changing nested contract field names. */
 export function validityWriteOptions({ scopeGoLives, validFrom }) {
   const body = {};
@@ -137,6 +148,11 @@ export class MemoryAPI {
    *   behaviour untouched. **Only valid with `usePipeline: false`** — the server
    *   answers 400 for the combination rather than silently ignoring it, because
    *   the ingestion pipeline has no per-item override.
+   * @param {'stored'|'extracted'} [options.wait] - INGEST-BG-SDK-1. Omitted: the service default (a hosted service
+   *   returns once the note is stored, `processing_stage: 'stored'`, and reads it with the model in the background;
+   *   `memories.awaitReceipt(receipt)` waits for the rest). `'stored'` asks for that quick return. `'extracted'`
+   *   holds the call until the model reader is done. `'extracted'` with `usePipeline: false` is refused here
+   *   (the service refuses it too: a save that skips analysis is never extracted).
    * @param {string} [options.idempotencyKey] - Reuse a persisted key for an explicit later retry.
    * @param {AbortSignal} [options.signal] - Cancels the save, including a pending retry wait; rejects with the signal's own reason (never retried).
    * @param {{signal?: AbortSignal}} [requestOptions] - Trailing form of `options.signal`; the inline one wins when both are set.
@@ -151,6 +167,7 @@ export class MemoryAPI {
     conversationContext = null,
     embed = null,
     extractDecisions = null,
+    wait = null,
     idempotencyKey,
     signal: inlineSignal,
   }, { signal: trailingSignal } = {}) {
@@ -175,6 +192,7 @@ export class MemoryAPI {
     if (extractDecisions !== null && extractDecisions !== undefined) {
       body.extract_decisions = extractDecisions;
     }
+    applyWait(body, wait, usePipeline);
     return this._save('/memory/add', body, { idempotencyKey, legacyBridge: true, signal }); // TODO(SVC-INGEST-WAIT-STATUS-1)
   }
 
@@ -609,16 +627,21 @@ export class MemoryAPI {
    * kept from the receipt `result`.
    *
    * @param {string} content
-   * @param {{profileName?: string|null, extractorName?: string, context?: object, idempotencyKey?: string}} [options]
+   * `wait: 'extracted'` holds the call until the model reader is done (the receipt's `processing_stage` is
+   * `'extracted'`); `'stored'` or omitted returns once the note is stored (INGEST-BG-SDK-1).
+   *
+   * @param {{profileName?: string|null, extractorName?: string, context?: object, wait?: 'stored'|'extracted'|null, idempotencyKey?: string}} [options]
    * @returns {Promise<import('./receipt.js').SaveReceipt>}
    */
-  async ingest(content, { profileName = null, extractorName = 'llm', context = {}, idempotencyKey } = {}) {
-    return this._save('/memory/ingest', {
+  async ingest(content, { profileName = null, extractorName = 'llm', context = {}, wait = null, idempotencyKey } = {}) {
+    const body = {
       content,
       profile_name: profileName,
       extractor_name: extractorName,
       context
-    }, { idempotencyKey, legacyBridge: true }); // TODO(SVC-INGEST-WAIT-STATUS-1)
+    };
+    applyWait(body, wait, true);
+    return this._save('/memory/ingest', body, { idempotencyKey, legacyBridge: true }); // TODO(SVC-INGEST-WAIT-STATUS-1)
   }
 
   async getLineage(id) {
