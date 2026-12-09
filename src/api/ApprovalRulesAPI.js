@@ -19,7 +19,7 @@ export class ApprovalRulesAPI {
   /**
    * The workspace's approval rules as read now.
    * @returns {Promise<{rules_on: boolean, hold_types: 'all'|string[], approver_role: 'any'|'admin',
-   *   self_approval: 'allowed'|'person_only'|'never', approval: string, plan_allows: boolean}>}
+   *   self_approval: 'allowed'|'person_only'|'never', approval: string, plan_allows: boolean, can_change: boolean}>}
    */
   async get() {
     return this.api.get('/memory/approval-rules');

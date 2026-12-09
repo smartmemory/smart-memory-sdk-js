@@ -18,7 +18,7 @@ export class ApprovalRulesAPI {
     /**
      * The workspace's approval rules as read now.
      * @returns {Promise<{rules_on: boolean, hold_types: 'all'|string[], approver_role: 'any'|'admin',
-     *   self_approval: 'allowed'|'person_only'|'never', approval: string, plan_allows: boolean}>}
+     *   self_approval: 'allowed'|'person_only'|'never', approval: string, plan_allows: boolean, can_change: boolean}>}
      */
     get(): Promise<{
         rules_on: boolean;
@@ -27,6 +27,7 @@ export class ApprovalRulesAPI {
         self_approval: "allowed" | "person_only" | "never";
         approval: string;
         plan_allows: boolean;
+        can_change: boolean;
     }>;
     /**
      * The changes the rules hold in the caller's workspace (another workspace's are never listed).

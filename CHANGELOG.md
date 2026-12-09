@@ -13,6 +13,7 @@
 ## Unreleased - approval rules (DECISION-APPROVAL-RULES-1 slice 1, 2026-12-09)
 
 - `client.approvalRules` (`ApprovalRulesAPI`, new): `get()`, `listWaiting({limit, offset})`, `approve(reviewId, {reason})`, `reject(reviewId, {reason})`, one per `/memory/approval-rules` route. A refused approval is a 403 whose `detail.code` is `approval_proposer_cannot_approve` or `approval_admin_required` (show `detail.message` as is); an unknown or another workspace's id is a 404 `approval_not_found`. The rules are set through the workspace settings (`review.hold_types`, `review.approver_role`).
+- `approvalRules.get()` also returns `can_change` (review fix r1): true only for a person signed in as themself with the workspace admin grant; enable rule controls only then. A refused approval may also carry `detail.code` `approval_proposer_unknown` (a key proposal whose person is not recorded, under `self_approval=never`).
 
 ## Unreleased - `decisions.markDecisionRippleReviewed` (DECISION-RIPPLE-ALERT-1 slice 1, 2026-12-06)
 
