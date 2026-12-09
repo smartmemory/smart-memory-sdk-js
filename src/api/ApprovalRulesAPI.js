@@ -18,11 +18,14 @@ export class ApprovalRulesAPI {
 
   /**
    * The workspace's approval rules as read now.
+   * @param {Object} [params]
+   * @param {string} [params.workspaceId] read this workspace's rules for this one call (a settings page for a workspace
+   *   other than the one open); the client's current workspace is not changed. Omitted: the current workspace.
    * @returns {Promise<{rules_on: boolean, hold_types: 'all'|string[], approver_role: 'any'|'admin',
    *   self_approval: 'allowed'|'person_only'|'never', approval: string, plan_allows: boolean, can_change: boolean}>}
    */
-  async get() {
-    return this.api.get('/memory/approval-rules');
+  async get({ workspaceId } = {}) {
+    return this.api.get('/memory/approval-rules', workspaceId ? { __workspaceId: workspaceId } : {});
   }
 
   /**
