@@ -26,6 +26,7 @@ export class SmartMemoryClient {
     governance: GovernanceAPI;
     evolution: EvolutionAPI;
     reasoning: ReasoningAPI;
+    approvalRules: ApprovalRulesAPI;
     reasoningTraces: ReasoningTracesAPI;
     ontology: OntologyAPI;
     analytics: AnalyticsAPI;
@@ -147,6 +148,7 @@ import { TemporalAPI } from './TemporalAPI.js';
 import { GovernanceAPI } from './GovernanceAPI.js';
 import { EvolutionAPI } from './EvolutionAPI.js';
 import { ReasoningAPI } from './ReasoningAPI.js';
+import { ApprovalRulesAPI } from './ApprovalRulesAPI.js';
 import { ReasoningTracesAPI } from './ReasoningTracesAPI.js';
 import { OntologyAPI } from './OntologyAPI.js';
 import { AnalyticsAPI } from './AnalyticsAPI.js';

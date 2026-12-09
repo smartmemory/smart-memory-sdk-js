@@ -76,15 +76,19 @@ export class BaseAPI {
   async request(endpoint, options = {}) {
     // PERF-FIX-ASK-STREAM-1: `__rawResponse` hands back the open 2xx Response (body unread) for a streamed route;
     // auth, retry and error handling are the same as for a JSON reply.
-    const { __submitScopeGuard: checkScope, __rawResponse: rawResponse, ...requestOptions } = options;
+    // DECISION-APPROVAL-RULES-1 fix r2 (M2): `__workspaceId` names the workspace of this one call (a settings page for a
+    // workspace other than the one open); the client's current workspace is not changed. The service judges the header.
+    const { __submitScopeGuard: checkScope, __rawResponse: rawResponse, __workspaceId: callWorkspace,
+      ...requestOptions } = options;
     options = requestOptions;
+    const forCall = h => (callWorkspace ? { ...h, 'X-Workspace-Id': callWorkspace } : h);
     // SDK-JS-NODE-CALLER-1: an already-aborted signal rejects before any request is built or sent.
     throwIfAborted(options.signal);
     checkScope?.();
     const url = `${this.baseURL}${endpoint}`;
     const headers = {
       ...(isRawBody(options.body) ? {} : { 'Content-Type': 'application/json' }),
-      ...this.auth.getAuthHeaders(options.headers)
+      ...forCall(this.auth.getAuthHeaders(options.headers))
     };
 
     const config = this.auth.getRequestOptions({ ...options, headers });
@@ -93,7 +97,7 @@ export class BaseAPI {
       const response = await fetchWithRecovery(this.auth, retry => {
         checkScope?.();
         return this.fetchFn(url, this.auth.getRequestOptions({ // diag-door: guarded-by-recovery
-          ...config, headers: this.auth.getAuthHeaders(headers),
+          ...config, headers: forCall(this.auth.getAuthHeaders(headers)),
           ...(retry ? { __isRetry: true } : {})
         }));
       }, { source: url, signal: options.signal, retry: !options.__isRetry });
