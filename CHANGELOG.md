@@ -1,3 +1,7 @@
+## Unreleased - `wait` option on `memories.create` and `memories.ingest` (INGEST-BG-SDK-1, 2026-12-09)
+
+`memories.create({ ..., wait })` and `memories.ingest(content, { ..., wait })` take `'stored'` or `'extracted'` (sent only when set). Without it a hosted service answers once the note is stored (`processing_stage: 'stored'`) and reads it with the model in the background; `memories.awaitReceipt(receipt)` polls `GET /memory/status/{run_id}` (now served) to `extracted`. `wait: 'extracted'` holds the call until the model reader is done. A `wait` that is not `'stored'` or `'extracted'`, and `wait: 'extracted'` with `usePipeline: false`, reject with a `TypeError` before a request. Tests: `tests/ingest-bg.test.js` (frozen note B8, real service and extract reader on a local stack; set `INGEST_BG_FILE`). The `legacyNoStatus` bridge is NOT removed in this change (the removal touches files outside this unit's list); see the unit report.
+
 ## 2.0.26
 
 - Version copied from the smartmemory-core 2.0.26 release (single-source lockstep).
