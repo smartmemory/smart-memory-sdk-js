@@ -1,5 +1,7 @@
 import { fetchWithRecovery } from '../fetch/recovery.js';
-import { APIError, ConflictCheckUndecidedError, DecisionHistoryProtectedError } from '../errors/APIError.js';
+import { abortError, isCallerReason, throwIfAborted } from './abort.js';
+import * as diag from '../diagnostics.js';
+import { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError } from '../errors/APIError.js';
 
 function isRawBody(body) {
   return (typeof FormData !== 'undefined' && body instanceof FormData) ||
@@ -21,6 +23,21 @@ function isRawBody(body) {
  */
 function isAbortError(error) {
   return error?.name === 'AbortError';
+}
+
+/** `Network request failed: <class> (<code>)`: the transport's own text never reaches the message. */
+function networkMessage(error) {
+  const text = diag.summary(error);
+  return text.startsWith('Network request failed: ') ? text : `Network request failed: ${text}`;
+}
+
+/** Read a 2xx body; a reader throw (a JSON parse error quotes the body) becomes an SDK error with no body text. */
+async function readBody(response, kind) {
+  try {
+    return await response[kind]();
+  } catch (thrown) {
+    throw new APIError(`Response body could not be read: ${diag.describe(thrown)}`, response.status, 'invalid_response');
+  }
 }
 
 export class BaseAPI {
@@ -57,13 +74,21 @@ export class BaseAPI {
    * @param {RequestInit & { signal?: AbortSignal }} [options]
    */
   async request(endpoint, options = {}) {
-    const { __submitScopeGuard: checkScope, ...requestOptions } = options;
+    // PERF-FIX-ASK-STREAM-1: `__rawResponse` hands back the open 2xx Response (body unread) for a streamed route;
+    // auth, retry and error handling are the same as for a JSON reply.
+    // DECISION-APPROVAL-RULES-1 fix r2 (M2): `__workspaceId` names the workspace of this one call (a settings page for a
+    // workspace other than the one open); the client's current workspace is not changed. The service judges the header.
+    const { __submitScopeGuard: checkScope, __rawResponse: rawResponse, __workspaceId: callWorkspace,
+      ...requestOptions } = options;
     options = requestOptions;
+    const forCall = h => (callWorkspace ? { ...h, 'X-Workspace-Id': callWorkspace } : h);
+    // SDK-JS-NODE-CALLER-1: an already-aborted signal rejects before any request is built or sent.
+    throwIfAborted(options.signal);
     checkScope?.();
     const url = `${this.baseURL}${endpoint}`;
     const headers = {
       ...(isRawBody(options.body) ? {} : { 'Content-Type': 'application/json' }),
-      ...this.auth.getAuthHeaders(options.headers)
+      ...forCall(this.auth.getAuthHeaders(options.headers))
     };
 
     const config = this.auth.getRequestOptions({ ...options, headers });
@@ -71,8 +96,8 @@ export class BaseAPI {
     try {
       const response = await fetchWithRecovery(this.auth, retry => {
         checkScope?.();
-        return this.fetchFn(url, this.auth.getRequestOptions({
-          ...config, headers: this.auth.getAuthHeaders(headers),
+        return this.fetchFn(url, this.auth.getRequestOptions({ // diag-door: guarded-by-recovery
+          ...config, headers: forCall(this.auth.getAuthHeaders(headers)),
           ...(retry ? { __isRetry: true } : {})
         }));
       }, { source: url, signal: options.signal, retry: !options.__isRetry });
@@ -82,26 +107,83 @@ export class BaseAPI {
         throw new APIError('Authentication required', 401, 'auth_expired');
       }
 
-      if (response.status === 204) {
-        return null;
-      }
-
       if (!response.ok) {
         throw await this._handleError(response);
       }
 
-      return await response.json();
+      if (rawResponse) {
+        return response;
+      }
+
+      if (response.status === 204) {
+        return null;
+      }
+
+      return await readBody(response, 'json');
     } catch (error) {
+      // The caller's own abort reason leaves first, by identity, before any of its properties is read (null too).
+      if (isCallerReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
       checkScope?.();
-      if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
-      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error;
-      if (isAbortError(error)) throw error;
-      throw new APIError(error.message, 0, 'network_error');
+      if (error?.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
+      if (error instanceof APIError || error?.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
+      if (isAbortError(error)) throw error; // diag-door: sdk-made-or-caller-reason
+      throw new APIError(networkMessage(error), 0, 'network_error');
     }
   }
 
   async get(endpoint, options = {}) {
     return this.request(endpoint, { ...options, method: 'GET' });
+  }
+
+  /**
+   * Conditional GET (GRAPH-REFRESH-NOT-FULL-1): sends `If-None-Match: etag` when an ETag is given.
+   *
+   * Resolves `{ notModified: true, etag }` on a 304 (no body is read) or
+   * `{ notModified: false, body, etag }` on a 2xx, where `etag` is the response's ETag header or null.
+   * Errors, aborts and auth failures behave exactly as {@link BaseAPI#request}.
+   *
+   * @param {string} endpoint
+   * @param {{ etag?: string|null, signal?: AbortSignal }} [options]
+   * @returns {Promise<{notModified: boolean, body?: any, etag: string|null}>}
+   */
+  async getConditional(endpoint, { etag = null, ...options } = {}) {
+    // SDK-JS-NODE-CALLER-1: an already-aborted signal rejects before any request is built or sent.
+    throwIfAborted(options.signal);
+    const url = `${this.baseURL}${endpoint}`;
+    const extra = etag ? { 'If-None-Match': etag } : {};
+    const headers = {
+      'Content-Type': 'application/json',
+      ...this.auth.getAuthHeaders({ ...(options.headers || {}), ...extra })
+    };
+    const config = this.auth.getRequestOptions({ ...options, method: 'GET', headers });
+
+    try {
+      const response = await fetchWithRecovery(this.auth, retry => this.fetchFn( // diag-door: guarded-by-recovery
+        url, this.auth.getRequestOptions({
+          ...config, headers: this.auth.getAuthHeaders(headers),
+          ...(retry ? { __isRetry: true } : {})
+        })), { source: url, signal: options.signal, retry: !options.__isRetry });
+
+      if (response.status === 401) {
+        throw new APIError('Authentication required', 401, 'auth_expired');
+      }
+      const responseEtag = response.headers?.get?.('etag') || null;
+      if (response.status === 304) {
+        return { notModified: true, etag: responseEtag || etag };
+      }
+      if (!response.ok) {
+        throw await this._handleError(response);
+      }
+      const body = response.status === 204 ? null : await readBody(response, 'json');
+      return { notModified: false, body, etag: responseEtag };
+    } catch (error) {
+      // The caller's own abort reason leaves first, by identity, before any of its properties is read (null too).
+      if (isCallerReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
+      if (error?.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
+      if (error instanceof APIError || error?.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
+      if (isAbortError(error)) throw error; // diag-door: sdk-made-or-caller-reason
+      throw new APIError(networkMessage(error), 0, 'network_error');
+    }
   }
 
   async post(endpoint, data, options = {}) {
@@ -121,7 +203,7 @@ export class BaseAPI {
     const config = this.auth.getRequestOptions({ ...options, headers });
 
     try {
-      const response = await fetchWithRecovery(this.auth, retry => this.fetchFn(
+      const response = await fetchWithRecovery(this.auth, retry => this.fetchFn( // diag-door: guarded-by-recovery
         url, this.auth.getRequestOptions({
           ...config, headers: this.auth.getAuthHeaders(headers),
           ...(retry ? { __isRetry: true } : {})
@@ -136,12 +218,13 @@ export class BaseAPI {
         throw await this._handleError(response);
       }
 
-      return await response.arrayBuffer();
+      return await readBody(response, 'arrayBuffer');
     } catch (error) {
-      if (error.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
-      if (error instanceof APIError || error.name === 'SessionRefreshError') throw error;
-      if (isAbortError(error)) throw error;
-      throw new APIError(error.message, 0, 'network_error');
+      if (isCallerReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
+      if (error?.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
+      if (error instanceof APIError || error?.name === 'SessionRefreshError') throw error; // diag-door: sdk-made-or-caller-reason
+      if (isAbortError(error)) throw error; // diag-door: sdk-made-or-caller-reason
+      throw new APIError(networkMessage(error), 0, 'network_error');
     }
   }
 
@@ -180,20 +263,24 @@ export class BaseAPI {
 
     try {
       if (contentType?.includes('application/json')) {
-        errorData = await response.json();
+        errorData = await response.json(); // diag-door: throw-discarded
       } else {
-        errorData = { message: await response.text() };
+        errorData = { message: await response.text() }; // diag-door: throw-discarded
       }
     } catch {
       errorData = { message: `HTTP ${response.status}` };
     }
 
-    const message = this._extractMessage(errorData, response.status);
+    // An upstream body can echo the request headers: the deny layer scrubs `detail` and the message at any depth.
+    errorData = diag.scrubValue(errorData);
+    const message = diag.scrubText(this._extractMessage(errorData, response.status));
     let error;
     if (response.status === 409 && errorData?.detail?.error_code === DecisionHistoryProtectedError.code) {
       error = new DecisionHistoryProtectedError(message, errorData);
     } else if (response.status === 409 && errorData?.detail?.error === ConflictCheckUndecidedError.code) {
       error = new ConflictCheckUndecidedError(message, errorData);
+    } else if (response.status === 409 && errorData?.detail?.error_code === DecisionConflictError.code) {
+      error = new DecisionConflictError(message, errorData);
     } else {
       error = new APIError(message, response.status, errorData);
     }
@@ -220,11 +307,11 @@ export class BaseAPI {
     const detail = errorData?.detail;
     if (typeof detail === 'string') return detail;
     if (detail && typeof detail === 'object') {
-      if (typeof detail.message === 'string') return detail.message;
+      if (typeof detail.message === 'string') return detail.message; // diag-door: scrubbed-service-text
       if (typeof detail.code === 'string') return detail.code;
       if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') return detail[0].msg;
     }
-    if (typeof errorData?.message === 'string') return errorData.message;
+    if (typeof errorData?.message === 'string') return errorData.message; // diag-door: scrubbed-service-text
     return `HTTP ${status}`;
   }
 }

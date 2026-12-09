@@ -52,3 +52,25 @@ export class ConflictCheckUndecidedError extends APIError {
     this.pairsNotChecked = detail?.detail?.pairs_not_checked ?? null;
   }
 }
+
+/**
+ * HTTP 409 `decision_conflict` from `DecisionAPI.create` (DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1): the new
+ * decision contradicts rules in force and was NOT recorded. `conflicts` lists the rules (`{id, content, kind, why?,
+ * dropped?}`, `kind` is `replaces` or `clash`), `choices` the answers (`replace`, `keep_both`, `cancel`) and `reason`
+ * the service's plain-words message. Call `create` again with the same content and
+ * `conflictChoices: {[ruleId]: 'replace'}` (or `{choice: 'keep_both', scope: '...'}`, or `'cancel'`) naming exactly the
+ * rules listed. A subclass of `APIError`, so `instanceof APIError` and `status === 409` checks still hold.
+ */
+export class DecisionConflictError extends APIError {
+  static code = 'decision_conflict';
+
+  constructor(message, detail = null) {
+    super(message, 409, detail);
+    this.name = 'DecisionConflictError';
+    this.code = DecisionConflictError.code;
+    const wire = detail?.detail;
+    this.conflicts = Array.isArray(wire?.conflicts) ? wire.conflicts : [];
+    this.choices = Array.isArray(wire?.choices) ? wire.choices : [];
+    this.reason = typeof wire?.message === 'string' ? wire.message : ''; // diag-door: scrubbed-service-text
+  }
+}

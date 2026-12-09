@@ -1,9 +1,11 @@
+import * as diag from '../diagnostics.js';
 /** One observable per AuthCore/client; unrelated successes cannot hide failures. */
 export class ConnectionStatus {
   #listeners = new Set();
   #issues = new Map();
   #signedOut = false;
   #signOutReason = null;
+  /** @returns {import('../../types/connection.js').ConnectionSnapshot} */
   get snapshot() {
     return Object.freeze({
       status: this.#signedOut ? 'signed_out' : this.#issues.size ? 'reconnecting' : 'connected',
@@ -41,7 +43,7 @@ export class ConnectionStatus {
     const state = this.snapshot;
     for (const listener of this.#listeners) {
       try { listener(state); }
-      catch (error) { console.warn('[connection] Listener failed', error); }
+      catch (error) { diag.warn('[connection] Listener failed', error); }
     }
   }
 }

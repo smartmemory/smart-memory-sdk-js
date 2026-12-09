@@ -2,6 +2,163 @@
 
 - `MemoryAPI.explain` JSDoc: a `versions` row with `hash_withheld: true` has `content_hash` and `chain_hash` null by the server's served hash policy (contract: smart-memory-docs `PLAT-AUDITABLE-MEMORY-1/explain-contract.json`, `ExplainVersion.hash_withheld`, `ChainRule.served_hash_policy`). Not a legacy row, not tampering. The SDK returns the response unchanged: it has no typed explain or audit shape (`types/` has none) and no client-side chain verifier, so no code changes.
 
+## Unreleased - `wait` option on `memories.create` and `memories.ingest` (INGEST-BG-SDK-1, 2026-12-09)
+
+`memories.create({ ..., wait })` and `memories.ingest(content, { ..., wait })` take `'stored'` or `'extracted'` (sent only when set). Without it a hosted service answers once the note is stored (`processing_stage: 'stored'`) and reads it with the model in the background; `memories.awaitReceipt(receipt)` polls `GET /memory/status/{run_id}` (now served) to `extracted`. `wait: 'extracted'` holds the call until the model reader is done. A `wait` that is not `'stored'` or `'extracted'`, and `wait: 'extracted'` with `usePipeline: false`, reject with a `TypeError` before a request. Tests: `tests/ingest-bg.test.js` (frozen note B8, real service and extract reader on a local stack; set `INGEST_BG_FILE`). The `legacyNoStatus` bridge is NOT removed in this change (the removal touches files outside this unit's list); see the unit report.
+
+## 2.0.26
+
+- Version copied from the smartmemory-core 2.0.26 release (single-source lockstep).
+
+## 2.0.25
+
+- Version copied from the smartmemory-core 2.0.25 release (single-source lockstep).
+
+## 2.0.24
+
+- Version copied from the smartmemory-core 2.0.24 release (single-source lockstep).
+
+## 2.0.23
+
+- Version copied from the smartmemory-core 2.0.23 release (single-source lockstep).
+
+## Unreleased - approval rules (DECISION-APPROVAL-RULES-1 slice 1, 2026-12-09)
+
+- `client.approvalRules` (`ApprovalRulesAPI`, new): `get()`, `listWaiting({limit, offset})`, `approve(reviewId, {reason})`, `reject(reviewId, {reason})`, one per `/memory/approval-rules` route. A refused approval is a 403 whose `detail.code` is `approval_proposer_cannot_approve` or `approval_admin_required` (show `detail.message` as is); an unknown or another workspace's id is a 404 `approval_not_found`. The rules are set through the workspace settings (`review.hold_types`, `review.approver_role`).
+- `approvalRules.get()` also returns `can_change` (review fix r1): true only for a person signed in as themself with the workspace admin grant; enable rule controls only then. A refused approval may also carry `detail.code` `approval_proposer_unknown` (a key proposal whose person is not recorded, under `self_approval=never`).
+- `approvalRules.get({ workspaceId })` (review fix r2, M2): reads that workspace's rules for this one call, for a settings page whose workspace is not the one open; the client's current workspace is not changed. Omitted: the current workspace, as before. `BaseAPI.request` takes a private `__workspaceId` option for this (sent as `X-Workspace-Id` on the call and its one 401 retry).
+
+## Unreleased - `decisions.markDecisionRippleReviewed` (DECISION-RIPPLE-ALERT-1 slice 1, 2026-12-06)
+
+- feat (`src/api/DecisionAPI.js`): `markDecisionRippleReviewed(id, note)` posts to `POST /memory/decisions/{id}/ripple-review` and returns the mark (the change it answers, who, when, the note); 404, 409 `nothing_to_review` and 403 stay typed `APIError`s; an invalid id is refused before fetch. Typings regenerated.
+- test (`tests/unit/api/RippleReview.test.js`, new).
+- fix r1 (review r1 M2, M3): `DecisionEffectsSnapshot.review` and `DecisionMap.review` rows type optional `chainCut?: true` (the source was replaced more than 64 times; a mark cannot settle it); `markDecisionRippleReviewed` documents the 409 `change_unsettled` refusal. History entries stay `Object` (a `ripple_reviewed` entry now carries `answered_change`).
+
+## Unreleased - `workflows`: workflows, placements and moves (SM-WORKFLOW-CLIENTS-1, 2026-12-05)
+
+- feat (`src/api/WorkflowAPI.js`): `client.workflows` with `list`, `create`, `get`, `update`, `listVersions`, `proposeChange`, `accept`, `dismiss`, `archive`, `createPlacement`, `listPlacements`, `getPlacement`, `deletePlacement`, `appendMove`, `listMoves`, `itemPlacements` over the SM-WORKFLOW-SERVICE-1 routes. Bodies and answers keep the contract's snake_case fields. Type in `types/gen/api/WorkflowAPI.d.ts`.
+- feat: `history(itemRef)`: every move of an item across the workflows the caller may see, newest first, each with who, when and which workflow; reads every page and the full move list of a truncated placement.
+- feat: `{ adminOpen: '<reason>' }` on reads opens another member's private workflow on purpose (`X-Workflow-Admin-Open`, logged by the service); without it such an id is a 404 exactly like an id that does not exist. `errorCode(error)` reads the contract code.
+- test: `tests/unit/api/WorkflowAPI.test.js` (every route on the wire, errors), `tests/integration/WorkflowAPI.realuse.test.js` (notes B6 and P1 against a running service; skips with a visible reason without `WF_REALUSE_FILE`).
+
+## Unreleased - `createAPIKey` can bind a key to a workspace (SVC-API-KEY-WORKSPACE-1, 2026-12-05)
+
+- feat (`src/api/AuthAPI.js`): `createAPIKey(name, scopes, expiresInDays, { workspaceId })` sends `workspace_id`; old calls send the same body as before. `listAPIKeys()` rows carry `workspace_id` (`null` = not bound; absent on an older server). Types regenerated.
+- test: `tests/unit/api/api-keys-workspace.test.js`.
+
+## 2.0.22
+
+- Version copied from the smartmemory-core 2.0.22 release (single-source lockstep).
+
+## 2.0.21
+
+What changes for a user: `decisions.getDigest({ since, until })` reads the new digest route.
+
+## Unreleased - `decisions.getDigest`: what happened to the team's rules in a window (DECISION-WEEKLY-DIGEST-1, 2026-12-03)
+
+- feat (`src/api/DecisionAPI.js`): `getDigest({ since, until })` reads `GET /memory/decisions/digest`: the rules decided, changed and now in dispute between two times, each with its reason and link, plus `quiet`, `coverage` and `truncated`. A backwards, unreadable or over-long window (over 31 days) is a 400 `invalid_window`. Type in `types/gen/api/DecisionAPI.d.ts`.
+- test: `tests/unit/api/DecisionDigest.test.js` (path, both bounds, a Date sent as UTC, the 400 passed through).
+
+## 2.0.20
+
+What changes for a user: `memories.askStream` reads the new streaming Ask route (the notes found first, then the answer's words, then the final answer). The generated type files include it.
+
+## Unreleased - `memories.askStream`: Ask's facts first, then the answer's words (PERF-FIX-ASK-STREAM-1, 2026-12-03)
+
+- feat (`src/api/MemoryAPI.js`): `askStream(question, { limit, reasoning, signal })` reads `POST /memory/ask/stream` and yields `{ event, data }`: `facts` once (before the server calls the model), `answer_delta` (`{ text }`) as the words arrive, then `done`, exactly what `ask` resolves to. Errors are `ask`'s `APIError`: before the first event, or in place of `done` when the stream ends with an `error` event (then drop the facts you showed).
+- `src/api/sse.js` `readEvents(response)`: a fetch-body server-sent events reader. `BaseAPI.request` takes an internal `__rawResponse` option that returns the open 2xx response with the same auth, retry and error handling.
+- test: `tests/unit/api/AskStream.test.js` (a local HTTP server replays the route's frames in 7-byte chunks, a split multi-byte character included: event order, the request sent, an `error` frame thrown as the JSON route's `APIError`, a 400 before any event).
+- fix r1 (pre-land review, the owner's pick (a)): `askStream`'s JSDoc states the server's hide rule: a question already in flight when a workspace is hidden may finish; every question started after the hide is refused. Nothing after the final recheck fails open (an `error`, thrown, never `done`).
+- fix (BUG-FACT-MIRROR-FALKOR-418-WRITE-1 step 5, 2026-12-03): `types/gen/api/MemoryAPI.d.ts` and the new `types/gen/api/sse.d.ts` regenerated with `node scripts/build-types.mjs` so the committed declarations carry `askStream` (`tests/types/upgradeCompat.test.js` was red at `02caedf1443f`).
+
+## 2.0.19
+
+- Version copied from the smartmemory-core 2.0.19 release (single-source lockstep).
+
+## 2.0.18
+
+What changes for a user: ask() passes the related decisions and notes lists through (optional in the TypeScript type, so results saved from older servers still type-check), importOkf can ask to carry loosened settings from an export of the same account, and Node callers get TypeScript types for both entries, an optional abort signal and error messages that never carry a credential. The Node caller work below was first written under a 2.0.12 heading that was never published to npm.
+
+## Unreleased - `ask()` documents the related decisions and notes lists (DEMO-1204-ASK-RELATED-LISTS-1, 2026-12-02)
+
+- `MemoryAPI.ask` passes `answer_lead`, `related_decisions` and `related_notes` (`[{id, text}]`) through from the hosted response; JSDoc and `types/gen/api/MemoryAPI.d.ts` describe them. `answer` is unchanged.
+- test: `tests/unit/api/AskAPI.test.js`.
+- fix r1: `answer_notice` (lines appended to `answer` after composition) is documented and typed.
+- fix r2: `answer_lead`, `related_decisions`, `related_notes` and `answer_notice` are optional properties in the `ask()` result type (absent on Lite and older servers), so an older saved result still type-checks; pinned in `tests/types/consumer.ts`.
+
+## Unreleased
+
+- SDK-JS-NODE-CALLER-1 merge with 2.0.17 (2026-12-02): `BaseAPI.getConditional` (the conditional full-graph GET) goes through the diagnostics door like every other request: an already-aborted signal makes no request, the caller's abort reason leaves by identity (`abort(null)` included), a body that cannot be parsed and a transport error are reported without their text. 304 and ETag behaviour are unchanged. The SDK-JS-NODE-CALLER-1 entries under `2.0.12` below were never published as 2.0.12 and ship with the next version.
+- IMPORT-CARRY-LOOSENED-SETTINGS-1 (2026-12-02): `importOkf(archive, { carryLoosenedSettings: true })` sends `carry_loosened_settings=true`. The server honours it only for an API key with the `admin:settings` scope importing an export of its own account; otherwise each loosening setting stays named in `settings.not_applied` with the reason. `settings.carry_loosened` reports `{ requested, honoured, why_not }`. Off by default. Test: `tests/unit/api/OkfPortability.test.js`.
+
+- SDK-JS-NODE-CALLER-1 fix r4 (2026-12-01): the diagnostics door reads a thrown value's `name`, `code`, `status` and `cause.code` from property descriptors only, so no getter, `toString` or `Symbol.toPrimitive` of a foreign value ever runs, and a value that changes between reads cannot put a credential into an SDK error (a real `DOMException` is still recognised). The caller's abort reason leaves by identity on every path, `abort(null)` included, and is never mutated. `null` is accepted again for the optional arguments 2.0.11 accepted it for (`memories.feedback`, `memories.supersedeLink`, `ontology.getSnapshot`, `ontology.exportRegistry`, `pipeline.getState`, `procedureMatches.submitFeedback`, `procedureDrift.resolve`), and `decisions.supersede(id, {})` compiles again. The source census parses the code (TypeScript parser) and a new type gate checks that no 2.0.11 parameter got narrower.
+- SDK-JS-NODE-CALLER-1 fix r3 (2026-12-01): the root and core declarations are generated from the `src` JSDoc into `types/gen/` (`npm run build:types`, `scripts/build-types.mjs --check`), so a TypeScript app that compiled against 2.0.11 keeps every member and result type it inferred: `setWorkspaceId(null)`, `getWorkspaceId(): string | null`, `createAuthFetch(new AuthCore(...))`, the client as a `RecoveryClient`, `UnsupportedReceiptError.field/value/raw`, `awaitReceipt` `now`/`sleep`/`random`, `exchangeClerkSession` with a synchronous `getToken` and a typed result, `deriveApiBaseUrl(...)` returning `() => string`, and no API member widened to `any`. The policy, request and config types are hand-written in `types/wire.d.ts`. New: static `code` on the three decision errors. Gate: `tests/types/upgradeCompat.test.js` rebuilds 2.0.11 from git and compiles the upgrade consumers against both builds.
+- SDK-JS-NODE-CALLER-1 fix r2 (2026-12-01): one diagnostics door (`src/diagnostics.js`) for every console line, transport and body-reader throw and kept service body. A transport error leaves as a fresh `TypeError` (or `AbortError`) naming only its class and code, never its message (an exported `APIError` thrown by a transport included); service bodies, receipt fields and Clerk failures keep their text with every credential the SDK has seen (API key, access, refresh, progress and Clerk tokens) and any `Bearer`/credential-shaped field removed, at any depth. Refresh, session check, logout, progress reconnect and save-retry warnings no longer log the raw error. A source census test fails on any site that skips the door. A caller's abort reason is never mutated (no `idempotencyKey` is attached to it, frozen reasons included). Saves mint their key from `node:crypto` when global Web Crypto is missing. The policy event type follows the service validator (kinds, runners, `resolved_by`, verdict fields, at least one verdict for `guard_transition` and `flow_terminal`).
+- SDK-JS-NODE-CALLER-1 (2026-12-01): types and cancellation for the Node/server caller. `types/index.d.ts` (main entry, 53 value exports) and `types/core.d.ts` (core entry, 28) name exactly the values each entry exports, wired into `exports["."].types` and `exports["./core"].types`; a test compares both lists with what Node enumerates. `PolicyAPI` is typed as the `client.policy` instance (`PolicyClient`), not as an importable value. The enforcement event type carries the fields the service requires, and `edges` in its reply is a count. `policy.recordEnforcementEvent(event, { signal })`, `memories.search(query, { signal })` and `memories.create({ ..., signal })` (or `create(params, { signal })`) take an optional `AbortSignal`: an already-aborted call makes no request (checked before a retry key is minted), an abort ends a pending retry wait at once, and the call rejects with the signal's own reason, never an `APIError`. Transport diagnostics, `APIError` messages and `detail` no longer carry the bearer credential. The package `exports` no longer list `development` conditions (they pointed at `src`, which is not published). `engines.node` is `>=18`. Adds the MIT `LICENSE` file to the package `files`.
+
+## 2.0.17
+
+### Every package carries core's version again (OPS-RELEASE-SYNC-VERSIONS-1, 2026-12-01)
+
+- `sync-core.yml` runs again on core's `core-released` dispatch and only commits the version (VERSION, package.json, CHANGELOG heading); the npm publish dispatch it had is removed. New `scripts/check-version.sh` refuses a version that differs from core's; `publish.yml` runs it before publishing (skipped with a warning on a reconciliation override).
+- Review fixes: `sync-core.yml` always works on `main` (a run from another branch may only dry-run) and pushes exactly one version commit; `publish.yml` checks a reconciliation override too (it must be a released core version and the ref must carry it).
+- New `scripts/check-workflow-triggers.sh`: fails if a deploy or publish workflow has any trigger other than `workflow_dispatch`, or another workflow calls or dispatches one; `sync-core.yml` runs it on `main` before its push.
+
+### Changes
+- GRAPH-REFRESH-NOT-FULL-1 (2026-12-01): `GraphAPI.getFullGraph(limit, { conditional })` keeps the last body and its ETag per path and sends `If-None-Match`. On `304 Not Modified` it resolves to the kept body, the same object as last time, so `result === previous` means nothing changed (treat results as read-only). `{ conditional: false }` is a plain GET. New `BaseAPI.getConditional(endpoint, { etag })` resolves `{ notModified, body, etag }`. Test: `tests/unit/api/GraphFullConditional.test.js`.
+
+- BUG-ASK-LIMIT1-SOURCE-NOTE-OUTRANKS-DECISION-1 (2026-12-01): `MemoryAPI.ask` documents `decision.in_force_on` and `decision.rationale`. On a question about one day the decision is the one in force on that day, which may have been replaced since (`status` may be `superseded`); `in_force_on` is absent on any other question. The response is returned unchanged. Test: `tests/unit/api/AskAPI.test.js`.
+- UX-EFFECTS-ALL-DECISIONS-VIEW-1 (2026-12-01): `DecisionAPI.getDecisionMap({ limit })` reads `GET /memory/decisions/effects/map`; types `DecisionMap`, `MapInfo`, node `area`, edge kinds `contradicts` and `scoped` (on the new `MapEdge`, so the per-decision edge union of 2.0.11 is unchanged).
+
+## 2.0.11
+
+## 2.0.10
+
+## Unreleased - DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1
+
+- `DecisionAPI.create({ conflictChoices })`: the service now checks a new decision against the rules in force. A contradiction throws `DecisionConflictError` (an `APIError`, HTTP 409 `decision_conflict`) and stores nothing. `conflicts` lists the rules, `choices` the answers, `reason` the plain-words message. Call again with `conflictChoices: { [ruleId]: 'replace' | 'keep_both' | 'cancel' }` (or `{ choice: 'keep_both', scope }`) naming exactly the rules listed.
+
+## Unreleased - Decision effects history
+
+- Forward an optional abort signal on standing decision effects reads.
+- Allow standing decision effects reads to select a date and include retired rules.
+
+## Unreleased - SDKJS-PUBLISH-WORKFLOW-1
+
+- Fix the npm publish workflow so a release can reach npm: it now builds before it tests, and the two contract suites that read `../smart-memory-docs` and the live-service ScopedValidity golden group skip with a visible reason on the single-repo runner. They run unchanged where their inputs exist.
+
+## 2.0.9
+
+## Unreleased - SAME-ANSWER-U4
+
+- `memory.ask` documents two new response fields from the hosted API: `decision`, the current decision that matches the question (rule, what it replaced, the reason), and `lanes_failed`, the search lanes that failed for the answer.
+
+## Unreleased - DECISION-EFFECTS-GRAPH-1
+
+- Read decision effects, preview a draft, and commit it with per-conflict resolutions through `client.decisions`.
+- Add, confirm, or remove a decision dependency. Snapshot types expose suggested edges, affected nodes and the workspace setting.
+
+## 2.0.6
+
+## Unreleased - BUG-DECISION-HISTORY-PAGE-TIE-1 (2026-11-23)
+
+- `decisions.getHistory(id, { limit, cursor, before, asOf })`: new `cursor` option. Pass the previous page's `next_cursor` to walk a history in pages and get every entry exactly once, even when several share one instant. `before` still works but is deprecated (it can skip entries that share an instant with the page's last entry). A cursor the service cannot read, or one taken from another decision, is a 400 `invalid_cursor` on `APIError.code`.
+
+## Unreleased - BUG-SUPERSEDE-ISOLATES-REPLACEMENT-1: typed link rows for neighbors and decision provenance (2026-11-23)
+
+- New JSDoc typedefs `NeighborRow`, `InheritedLink`, `LinkClass` (`src/api/linkTypes.js`, typing only). `MemoryAPI.getNeighbors` and `GraphAPI.getNeighbors` rows carry `link_class`, `inherited`, `inherited_from`, `inherited_depth`; `DecisionAPI.getProvenance` carries `inherited_links`. Contract: `smart-memory-docs/docs/features/BUG-SUPERSEDE-ISOLATES-REPLACEMENT-1/inherited-links-contract.json`. Needs the service change of the same unit.
+## Unreleased - BUG-OKF-IMPORT-SLOW-1: background import and export vectors option (2026-11-23)
+
+- `importOkf(archive, { background })` (202 `{ run_id, status, total, deadline_at }`), new `okfImportJob(runId)`, `exportOkf({ vectors })`. The import answer documents `vectors_in_file`, `vectors_reused`, `vectors_refused`, `vectors_sampled`.
+
+## Unreleased - BUG-EXPORT-CLEAR-IMPORT-DUPLICATE-DECISIONS-1: import merges, notes without re-mined decisions (2026-11-23)
+
+- `memories.create({ ..., extractDecisions })`: `false` adds the note with decision extraction off (`POST /memory/add`
+  `extract_decisions`). Sent only when set. Used by the web app's older-export import.
+- `importOkf` result documents the merge counts: `created`, `merged`, `links_added`, `replacements_restored`,
+  `replacements_not_restored` (service `POST /memory/okf/import`).
+- Tests: `tests/unit/api/MemoryAPI.test.js` (forwarded when set, omitted when not).
+
 ## 2.0.4
 
 ## Unreleased - BUG-FAIL-IF-CONFLICTED-SOURCE-DATE-1: a strict read that could not decide throws its own error (2026-11-21)

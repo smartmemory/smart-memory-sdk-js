@@ -13,8 +13,12 @@
 
 /** Static path segments the service has directly under each decision prefix an id follows. */
 export const RESERVED_SEGMENTS = Object.freeze({
-  '/memory/decisions/': new Set(['create', 'pending', 'search', 'auto-changes']),
+  '/memory/decisions/': new Set(['create', 'pending', 'search', 'auto-changes', 'effects']),
+  '/memory/decisions/{id}/depends-on/': new Set(),
   '/memory/decisions/pending/': new Set(['create']),
+  // SM-WORKFLOW-CLIENTS-1: no static siblings at the id position.
+  '/memory/workflows/': new Set(),
+  '/memory/placements/': new Set(),
 });
 
 // eslint-disable-next-line no-control-regex

@@ -1,57 +1,58 @@
 {
   "name": "@smartmemory/sdk-js",
-  "version": "2.0.4",
+  "version": "2.0.26",
   "description": "Unified JavaScript SDK for SmartMemory API — auth + API client for all frontends",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",
   "exports": {
     ".": {
-      "development": "./src/index.js",
+      "types": "./types/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./decisionEffects": {
+      "types": "./types/decisionEffects.d.ts"
+    },
     "./core": {
-      "development": "./src/core.js",
+      "types": "./types/core.d.ts",
       "default": "./dist/core.js"
     },
     "./react": {
-      "development": "./src/react/index.js",
       "default": "./dist/react.js"
     },
     "./react/recovery": {
-      "development": "./src/react/recovery/index.js",
       "default": "./dist/react/recovery.js"
     },
     "./react/analytics": {
-      "development": "./src/react/analytics/index.js",
       "default": "./dist/react/analytics.js"
     },
     "./fetch": {
       "types": "./types/fetch.d.ts",
-      "development": "./src/fetch/index.js",
       "default": "./dist/fetch.js"
     },
     "./progress": {
       "types": "./types/progress.d.ts",
-      "development": "./src/progress.ts",
       "default": "./dist/progress.js"
     },
     "./connection": {
       "types": "./types/connection.d.ts",
-      "development": "./src/connection/index.js",
       "default": "./dist/connection.js"
     },
     "./apiBaseUrl": {
-      "development": "./src/apiBaseUrl.js",
       "default": "./dist/apiBaseUrl.js"
     }
   },
   "files": [
     "dist",
-    "types"
+    "types",
+    "LICENSE"
   ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "vite build",
+    "build:types": "node scripts/build-types.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -79,12 +80,15 @@
     "@testing-library/react": "^16.0.0",
     "@vitest/browser-preview": "^4.1.11",
     "@vitest/coverage-v8": "^4.1.11",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
     "eslint": "^9.0.0",
     "globals": "^16.0.0",
     "jsdom": "^25.0.0",
     "posthog-js": "^1.438.12",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
+    "typescript": "^5.9.3",
     "vite": "^6.4.3",
     "vitest": "^4.1.11"
   },

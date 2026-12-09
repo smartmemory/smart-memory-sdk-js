@@ -8,6 +8,7 @@
  * It never implies completion unless the receipt is terminal.
  */
 import { UnsupportedReceiptError, AdmissionConflictError } from '../errors/ReceiptErrors.js';
+import * as diag from '../diagnostics.js';
 
 const SUPPORTED_MAJOR = 1;
 
@@ -68,9 +69,11 @@ function handleOf(raw) {
 }
 
 function refuse(message, code, raw, extra = {}) {
-  const handle = handleOf(raw);
-  console.warn(`[receipt] ${code}: ${message} (run_id=${handle.run_id}); the receipt was not decoded and is not treated as success`);
-  return new UnsupportedReceiptError(message, code, { ...handle, ...extra, raw });
+  // The body is service text: message, handle, `value` and `raw` all pass the deny layer before they are kept.
+  const safe = diag.scrubText(message);
+  const handle = diag.scrubValue(handleOf(raw));
+  diag.warn(`[receipt] ${code}: ${safe} (run_id=${handle.run_id}); the receipt was not decoded and is not treated as success`);
+  return new UnsupportedReceiptError(safe, code, { ...handle, ...diag.scrubValue(extra), raw: diag.scrubValue(raw) });
 }
 
 let legacyWarned = false;
@@ -101,7 +104,7 @@ function legacyItemId(raw) {
 function legacyReceipt(raw, itemId) {
   if (!legacyWarned) {
     legacyWarned = true;
-    console.warn('[receipt] legacy save shape read (no schema_version); treated as stored, with no run_id/status_url to await');
+    diag.warn('[receipt] legacy save shape read (no schema_version); treated as stored, with no run_id/status_url to await');
   }
   return new SaveReceipt({
     subject: { kind: 'item_save', item_id: itemId },
@@ -146,9 +149,9 @@ export function decodeReceipt(raw, { legacyBridge = false } = {}) {
   }
   const conflict = admissionErrorOf(raw);
   if (conflict) {
-    throw new AdmissionConflictError(conflict.found.message || conflict.found.code, conflict.found.code, {
+    throw new AdmissionConflictError(diag.scrubText(conflict.found.message || conflict.found.code), conflict.found.code, {
       status: 409,
-      detail: raw,
+      detail: diag.scrubValue(raw),
       expectedRevision: conflict.body.expected_revision ?? null,
       currentRevision: conflict.body.current_revision ?? null,
     });

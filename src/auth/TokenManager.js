@@ -1,3 +1,4 @@
+import * as diag from '../diagnostics.js';
 const DEFAULT_KEYS = {
   access: 'smart_memory_auth_token',
   refresh: 'smart_memory_refresh_token',
@@ -33,12 +34,14 @@ export class TokenManager {
     this._memory = { access: null, refresh: null, user: null, tenant: null, workspace: null };
   }
 
+  /** @returns {string | null} */
   getAccessToken() {
-    if (this.storageType === 'memory') return this._memory.access;
-    return this._getFromStorage(this.keys.access, LEGACY_KEYS.access);
+    if (this.storageType === 'memory') return diag.remember(this._memory.access);
+    return diag.remember(this._getFromStorage(this.keys.access, LEGACY_KEYS.access));
   }
 
   setAccessToken(token) {
+    diag.remember(token);
     if (this.storageType === 'memory') {
       this._memory.access = token;
       return;
@@ -46,12 +49,14 @@ export class TokenManager {
     this._setInStorage(this.keys.access, token);
   }
 
+  /** @returns {string | null} */
   getRefreshToken() {
-    if (this.storageType === 'memory') return this._memory.refresh;
-    return this._getFromStorage(this.keys.refresh, LEGACY_KEYS.refresh);
+    if (this.storageType === 'memory') return diag.remember(this._memory.refresh);
+    return diag.remember(this._getFromStorage(this.keys.refresh, LEGACY_KEYS.refresh));
   }
 
   setRefreshToken(token) {
+    diag.remember(token);
     if (this.storageType === 'memory') {
       this._memory.refresh = token;
       return;
@@ -92,11 +97,13 @@ export class TokenManager {
     this._setInStorage(this.keys.tenant, normalized);
   }
 
+  /** @returns {string | null} */
   getWorkspaceId() {
     if (this.storageType === 'memory') return this._memory.workspace;
     return this._normalizeId(this._getFromStorage(this.keys.workspace, this.workspaceAliases));
   }
 
+  /** @param {string | null | undefined} workspaceId Pass `null` to clear it. */
   setWorkspaceId(workspaceId) {
     const normalized = this._normalizeId(workspaceId);
     if (this.storageType === 'memory') {
@@ -106,10 +113,12 @@ export class TokenManager {
     this._setInStorage(this.keys.workspace, normalized);
   }
 
+  /** @returns {string | null} */
   getTeamId() {
     return this.getWorkspaceId();
   }
 
+  /** @param {string | null | undefined} teamId */
   setTeamId(teamId) {
     this.setWorkspaceId(teamId);
   }
@@ -190,7 +199,7 @@ export class TokenManager {
         other.removeItem(key);
       }
     } catch (e) {
-      console.error('Failed to write to storage:', e);
+      diag.error('Failed to write to storage', e);
     }
   }
 

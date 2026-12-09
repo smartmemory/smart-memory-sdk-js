@@ -48,6 +48,8 @@ await client.memories.awaitReceipt(receipt); // the save is a receipt, wait for 
 const results = await client.memories.search('contact preference', { topK: 5 });
 ```
 
+Types ship with the package (`types/index.d.ts` for `@smartmemory/sdk-js`, `types/core.d.ts` for `@smartmemory/sdk-js/core`). `policy.recordEnforcementEvent(event, { signal })`, `memories.search(query, { signal })` and `memories.create({ ..., signal })` (or `memories.create(params, { signal })`) take an optional `AbortSignal`. An aborted call rejects with the signal's own reason object, unchanged (an `AbortError` by default), ends a pending retry wait at once, and makes no request when already aborted; to retry a cancelled save under the same key, pass your own `idempotencyKey`. The SDK's error messages, error properties and console lines never carry a credential it holds or a credential-shaped value: an error thrown by your transport (`fetchFn` or global `fetch`) is reported by its class name and code only, and service error text is kept with credentials removed. The one value passed back untouched is your own abort reason.
+
 ### SSO Mode (browser apps, Clerk-backed)
 
 ```javascript
@@ -247,6 +249,8 @@ client.decisions.listPending(50);
 client.decisions.getProofTree(decisionId, 5);
 client.decisions.getFuzzyConfidence(decisionId);
 const history = await client.decisions.getHistory(decisionId, { limit: 25 });
+// next page: every entry exactly once, even at tied instants (`before` is deprecated)
+const more = history.truncated ? await client.decisions.getHistory(decisionId, { limit: 25, cursor: history.next_cursor }) : null;
 const sites = await client.decisions.getSites(decisionId, { at: '2026-10-15T00:00:00Z' });
 const changes = await client.decisions.listAutoChanges({ status: 'unchecked' });
 ```
@@ -254,6 +258,39 @@ const changes = await client.decisions.listAutoChanges({ status: 'unchecked' });
 A decision detail read includes `display_status` for the screen label. During a
 site rollout the label can be `replaced` while `status` is still `active`.
 Use `getSites` to find the rule in force at a particular site.
+
+#### Decision effects
+
+`getDecisionEffects(id)` reads the standing graph for today. Pass `{ as_of: '2025-12-15', show_retired: true }` as the second argument to read a date and include retired rules. Both fields are optional. Pass `{ signal }` as the third argument to cancel the request. Preview a draft before saving it.
+The preview and commit snapshots include the conflict IDs, review hops and totals.
+
+```javascript
+const draft = 'Move email to the US vendor to cut cost';
+const preview = await client.decisions.previewDecisionEffects(draft);
+const resolutions = {}; // Use an empty map when the preview has no conflicts.
+for (const conflict of preview.conflicts) {
+  resolutions[conflict.id] = await chooseResolution(conflict); // Your app asks the user.
+}
+const result = await client.decisions.commitDecisionEffects(draft, resolutions);
+```
+
+Each choice is `{ choice: 'replace' }`, `{ choice: 'keep_both_scoped', scope: 'Marketing email' }`,
+or `{ choice: 'cancel' }`. Cancellation returns `{ status: 'cancelled' }`. Commit checks the
+conflicts again. An unsettled conflict raises an `APIError` with status 409 and the conflict IDs
+in the response body (`error.detail`). Budget exhaustion raises an `APIError` with status 429.
+A numeric Retry-After header is available as `error.retryAfterMs`.
+
+```javascript
+await client.decisions.addDecisionDependsOn(dependentId, targetId);
+await client.decisions.confirmDecisionDependsOn(dependentId, targetId);
+await client.decisions.removeDecisionDependsOn(dependentId, targetId);
+```
+
+The snapshot's `suggestedLinks` setting is `suggest_only`, `dashed` (default), or `treat_as_real`.
+Read `suggestions` for listed links, `edge.suggested` for link provenance, and
+`node.viaSuggested` for decisions reached through a suggested link.
+TypeScript callers can import the `DecisionEffectsSnapshot` and `Resolution` types
+from `@smartmemory/sdk-js/decisionEffects`.
 
 ### Site validity schedules
 
@@ -341,6 +378,22 @@ client.teams.updateMember(teamId, userId, 'member');
 client.teams.removeMember(teamId, userId);
 client.teams.setMemberReadOnly(teamId, userId, true); // org admin only; responses carry read_only
 ```
+
+### Workflows
+
+Workflows, the items placed on them and every move (SM-WORKFLOW-SERVICE-1 routes). A private workflow is visible only to its owner; another member's id is a 404 like an unknown id. History is append-only.
+
+```javascript
+const wf = await client.workflows.create({
+  name: "Rina's Posts", level: 'private', item_kinds: ['post idea'],
+  stages: [{ label: 'Idea', marker: 'open' }, { label: 'Drafting', marker: 'open' }],
+});
+const { placement } = await client.workflows.createPlacement(wf.id, { kind: 'post idea', id: 'post-why-memory' });
+await client.workflows.appendMove(placement.id, { to: 'Drafting', by: memberId, via: 'ensemble', idempotencyKey: 'draft-1' });
+const history = await client.workflows.history({ kind: 'post idea', id: 'post-why-memory' }); // newest first
+```
+
+Admins open another member's private workflow on purpose with `{ adminOpen: '<reason>' }` (logged). `client.workflows.errorCode(error)` reads the contract error code.
 
 ### Other APIs
 
@@ -498,7 +551,7 @@ npm run build         # production build
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).
 
 ## Documentation
 

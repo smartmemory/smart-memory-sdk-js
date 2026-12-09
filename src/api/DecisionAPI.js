@@ -17,6 +17,7 @@
  *   GET  /memory/decisions/{decision_id}/history      (STUDIO-DECISION-VIEW-1)
  *   GET  /memory/decisions/{decision_id}/sites        (STUDIO-DECISION-VIEW-1)
  *   GET  /memory/decisions/auto-changes               (STUDIO-DECISION-VIEW-1)
+ *   GET  /memory/decisions/digest                     (DECISION-WEEKLY-DIGEST-1)
  *   GET  /memory/decisions/{decision_id}/causal-chain
  *   POST /memory/decisions/{decision_id}/conflicts
  *
@@ -31,6 +32,7 @@
 
 import { validityWriteOptions } from './MemoryAPI.js';
 import { pathId } from './pathId.js';
+import { isCallerReason } from './abort.js';
 
 /** Add the optional business and independent transaction qualifiers, encoded once. */
 function validityQuery({ asOf, businessScope, validAt }, sep) {
@@ -62,21 +64,34 @@ function nameRefusal(error) {
   const inner = error?.detail?.detail;
   if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
     if (typeof inner.code === 'string' && inner.code) error.code = inner.code;
-    error.reason = typeof inner.message === 'string' ? inner.message : error.message;
+    error.reason = typeof inner.message === 'string' ? inner.message : error.message; // diag-door: scrubbed-service-text
     error.retryable = inner.retryable === true;
   } else if (error && typeof error === 'object') {
-    error.reason = typeof inner === 'string' ? inner : error.message;
+    error.reason = typeof inner === 'string' ? inner : error.message; // diag-door: scrubbed-service-text
     error.retryable = false;
   }
   return error;
 }
 
-async function readView(api, url) {
+async function namedReply(request, signal) {
   try {
-    return await api.get(url);
+    return await request;
   } catch (error) {
+    if (isCallerReason(error, signal)) throw error; // diag-door: sdk-made-or-caller-reason
     throw nameRefusal(error);
   }
+}
+
+function readView(api, url) {
+  return namedReply(api.get(url));
+}
+
+function dependsOnPath(id) {
+  return `/memory/decisions/${pathId(id, '/memory/decisions/')}/depends-on`;
+}
+
+function dependencyPath(id, targetId) {
+  return `${dependsOnPath(id)}/${pathId(targetId, '/memory/decisions/{id}/depends-on/')}`;
 }
 
 /** CLAIMS-BUILD-20: the decision "who" fields, sent only when given. */
@@ -131,6 +146,11 @@ export class DecisionAPI {
    * @param {string} [params.decidedBy] - Who decided, as the caller states it (plain text, at most 256
    *   characters). Caller-supplied, not verified, never used for authorization (CLAIMS-BUILD-20).
    * @param {string} [params.recommendedBy] - Who recommended it, same rules as decidedBy.
+   * @param {Object<string, 'replace'|'keep_both'|'cancel'|{choice: 'replace'|'keep_both'|'cancel', scope?: string}>} [params.conflictChoices]
+   *   Answers to a refused create. The service checks the text against the rules in force first; a contradiction
+   *   throws `DecisionConflictError` (409, nothing stored) with `conflicts` and `choices`. Call again with a
+   *   choice for exactly each rule listed. `keep_both` on a `clash` needs `{choice: 'keep_both', scope}`; at most one
+   *   `replace`. Leaving it out never skips the check.
    */
   async create({
     content,
@@ -147,8 +167,14 @@ export class DecisionAPI {
     agentId = null,
     scopeGoLives,
     decidedBy,
-    recommendedBy
+    recommendedBy,
+    conflictChoices
   }) {
+    const conflict_choices = conflictChoices
+      ? Object.fromEntries(
+          Object.entries(conflictChoices).map(([id, c]) => [id, typeof c === 'string' ? { choice: c } : c])
+        )
+      : undefined;
     return this.api.post('/memory/decisions/create', {
       content,
       decision_type: decisionType,
@@ -163,7 +189,8 @@ export class DecisionAPI {
       constraints,
       agent_id: agentId,
       ...statedBy({ decidedBy, recommendedBy }),
-      ...validityWriteOptions({ scopeGoLives })
+      ...validityWriteOptions({ scopeGoLives }),
+      ...(conflict_choices ? { conflict_choices } : {})
     });
   }
 
@@ -305,22 +332,27 @@ export class DecisionAPI {
   }
 
   /**
-   * Replace a decision globally, or schedule a site rollout without globally closing its predecessor.
-   * @param {string} decisionId
-   * @param {Object} data
-   * @param {Array<{scope: {site: string}|null, valid_from: string|Date}>} [data.scopeGoLives]
-   * @param {string|Date} [data.validFrom] Legacy global date, incompatible with scopeGoLives.
-   * @param {string} data.new_content
-   * @param {string} [data.new_decision_type='inference']
-   * @param {number} [data.new_confidence=0.8]
-   * @param {string} data.reason
-   * @param {string[]|null} [data.rejected_alternatives=null]
-   * @param {string|null} [data.rationale=null]
-   * @param {string[]|null} [data.constraints=null]
-   * @param {string|null} [data.decidedBy] Who decided the replacement, as the caller states it (plain text, at
+   * @typedef {Object} DecisionSupersedeData
+   * @property {Array<{scope: {site: string}|null, valid_from: string|Date}>} [scopeGoLives]
+   * @property {string|Date} [validFrom] Legacy global date, incompatible with scopeGoLives.
+   * @property {string} new_content
+   * @property {string} [new_decision_type='inference']
+   * @property {number} [new_confidence=0.8]
+   * @property {string} reason
+   * @property {string[]|null} [rejected_alternatives=null]
+   * @property {string|null} [rationale=null]
+   * @property {string[]|null} [constraints=null]
+   * @property {string|null} [decidedBy] Who decided the replacement, as the caller states it (plain text, at
    *   most 256 characters). Caller-supplied, not verified, never used for authorization (CLAIMS-BUILD-20).
    *   `data.decided_by` is accepted too.
-   * @param {string|null} [data.recommendedBy] Who recommended the replacement, same rules (`data.recommended_by` too).
+   * @property {string|null} [recommendedBy] Who recommended the replacement, same rules (`data.recommended_by` too).
+   */
+
+  /**
+   * Replace a decision globally, or schedule a site rollout without globally closing its predecessor.
+   * @param {string} decisionId
+   * @param {DecisionSupersedeData | {}} [data] See `DecisionSupersedeData`. `{}` stays accepted as 2.0.11 inferred it (the
+   *   service still requires `new_content` and `reason`).
    * @returns {Promise<{old_decision_id: string, new_decision_id: string|null, status: string, review_id?: string}>}
    *   `status` is `'superseded'`, or `'held_for_review'` when the workspace's supersession policy is `propose`: then
    *   nothing was replaced, the old decision stays active, `new_decision_id` is null and `review_id` names the review
@@ -427,6 +459,9 @@ export class DecisionAPI {
    *   the decision state at that instant (status, statement and version live then, never
    *   notes added later). Sent as `as_of` only when set; omitted means now. A bad value is
    *   a 400 `invalid_as_of`.
+   * @returns {Promise<Object>} decision, reasoning_trace, evidence, superseded, superseded_by and
+   *   `inherited_links` ({@link import('./linkTypes.js').InheritedLink}[]): links inherited from the decisions it
+   *   replaced, never in its own `evidence`; with `asOf`, only links written by then.
    */
   async getProvenance(decisionId, { asOf, businessScope, validAt } = {}) {
     return this.api.get(`/memory/decisions/${pathId(decisionId, '/memory/decisions/')}/provenance${validityQuery({ asOf, businessScope, validAt }, '?')}`);
@@ -437,15 +472,90 @@ export class DecisionAPI {
    * replaced, retracted, restored, review answers, evidence links) with who and why. Who is an actor string
    * `<kind>:<id>` such as `human:alice`.
    * @param {string} decisionId
-   * @param {{limit?: number, before?: string|Date, asOf?: string|Date}} [options] `limit` 1 to 500 (service default
-   *   100); `before` pages (entries strictly older); `asOf` keeps entries at or before that instant.
-   * @returns {Promise<{decision_id: string, entries: Array<Object>, start: {at: string|null, kind: 'recorded'|'migrated'|'unknown', note: string}, truncated: boolean}>}
-   * @throws {APIError} 404 for an unknown decision (a decision you cannot read answers the same); 400 `invalid_before`
-   *   or `invalid_as_of`; 400 `invalid_limit` for a limit outside 1 through 500.
+   * @param {{limit?: number, cursor?: string, before?: string|Date, asOf?: string|Date}} [options] `limit` 1 to 500
+   *   (service default 100); `cursor` pages: pass the previous page's `next_cursor` (returns every entry exactly once,
+   *   even when several share one instant); `before` is DEPRECATED (entries strictly older, lossy at ties, kept for old
+   *   callers); `asOf` keeps entries at or before that instant.
+   * @returns {Promise<{decision_id: string, entries: Array<Object>, start: {at: string|null, kind: 'recorded'|'migrated'|'unknown', note: string}, truncated: boolean, next_cursor?: string|null}>}
+   *   `next_cursor` is set when `truncated` is true.
+   * @throws {APIError} 404 for an unknown decision (a decision you cannot read answers the same); 400 `invalid_before`,
+   *   `invalid_cursor` (unreadable, or taken from another decision) or `invalid_as_of`; 400 `invalid_limit` for a limit
+   *   outside 1 through 500.
    */
-  async getHistory(decisionId, { limit, before, asOf } = {}) {
-    const query = queryString({ limit, before, as_of: asOf });
+  async getHistory(decisionId, { limit, before, asOf, cursor } = {}) {
+    const query = queryString({ limit, before, cursor, as_of: asOf });
     return readView(this.api, `/memory/decisions/${pathId(decisionId, '/memory/decisions/')}/history${query}`);
+  }
+
+  /** Read the all-decisions map: every decision of the workspace (capped, the cap said in ``map``) and the links
+   * between them. Decisions only, nothing stored (UX-EFFECTS-ALL-DECISIONS-VIEW-1).
+   * @param {{limit?: number}} [options] - 1 through 500, default 200 on the server
+   * @param {{signal?: AbortSignal}} [requestOptions]
+   * @returns {Promise<import('../../types/decisionEffects').DecisionMap>}
+   */
+  async getDecisionMap({ limit } = {}, { signal } = {}) {
+    const query = queryString({ limit });
+    return namedReply(this.api.get(`/memory/decisions/effects/map${query}`, { signal }), signal);
+  }
+
+  /** Read a standing decision's effects.
+   * @param {string} id
+   * @param {import('../../types/decisionEffects').StandingEffectsOptions} [options]
+   * @param {{signal?: AbortSignal}} [requestOptions]
+   * @returns {Promise<import('../../types/decisionEffects').DecisionEffectsSnapshot>}
+   */
+  async getDecisionEffects(id, { as_of, show_retired } = {}, { signal } = {}) {
+    const query = queryString({ as_of, show_retired });
+    return namedReply(this.api.get(`/memory/decisions/${pathId(id, '/memory/decisions/')}/effects${query}`, { signal }), signal);
+  }
+
+  /** Preview unsaved text. An explicit asOf is the workspace's current calendar date.
+   * @param {string} text
+   * @param {{asOf?: string}} [options]
+   * @returns {Promise<import('../../types/decisionEffects').DecisionEffectsSnapshot>}
+   */
+  async previewDecisionEffects(text, { asOf } = {}) {
+    return namedReply(this.api.post('/memory/decisions/effects/preview', { text, as_of: asOf }));
+  }
+
+  /** Submit one resolution per conflict id. An empty map is valid for a conflict-free draft.
+   * @param {string} text
+   * @param {Record<string, import('../../types/decisionEffects').Resolution>} resolutions
+   * @returns {Promise<import('../../types/decisionEffects').DecisionEffectsSnapshot | {status: 'cancelled'}>}
+   */
+  async commitDecisionEffects(text, resolutions) {
+    return namedReply(this.api.post('/memory/decisions/effects/commit', { text, resolutions }));
+  }
+
+  /** Add a stated dependency from id to targetId. */
+  async addDecisionDependsOn(id, targetId) {
+    return namedReply(this.api.post(dependsOnPath(id), { target_id: targetId }));
+  }
+
+  /** Confirm a suggested dependency on behalf of the caller. */
+  async confirmDecisionDependsOn(id, targetId) {
+    return namedReply(this.api.post(`${dependencyPath(id, targetId)}/confirm`));
+  }
+
+  /** Remove a dependency from the dependent decision. */
+  async removeDecisionDependsOn(id, targetId) {
+    return namedReply(this.api.delete(dependencyPath(id, targetId)));
+  }
+
+  /**
+   * Mark a rule the effects read flags "needs review" as "reviewed, still fine" (DECISION-RIPPLE-ALERT-1).
+   * The mark answers the change that flags it now; a later change flags it again, and rules below stay flagged.
+   * @param {string} id the flagged (dependent) decision
+   * @param {string} note why the rule still holds (1-2000 characters)
+   * @returns {Promise<{decision_id: string, source_id: string, change: string,
+   *   change_kind: 'replaced'|'retracted'|'kept_beside', reviewed_by: string|null, reviewed_at: string, note: string}>}
+   * @throws {APIError} 404 for an unknown or foreign decision, 409 `nothing_to_review` when it is not flagged now,
+   *   409 `change_unsettled` when its source was replaced more than 64 times (the effects review row carries
+   *   `chainCut: true`), 403 when the workspace's review approval refuses the caller.
+   */
+  async markDecisionRippleReviewed(id, note) {
+    const path = `/memory/decisions/${pathId(id, '/memory/decisions/')}/ripple-review`;
+    return namedReply(this.api.post(path, { note }));
   }
 
   /**
@@ -476,6 +586,19 @@ export class DecisionAPI {
    */
   async listAutoChanges({ since, status, limit, offset } = {}) {
     return readView(this.api, `/memory/decisions/auto-changes${queryString({ since, status, limit, offset })}`);
+  }
+
+  /**
+   * What happened to the team's rules between two times (DECISION-WEEKLY-DIGEST-1): the rules decided, changed and
+   * now in dispute, each with its reason and link. Only rules the whole workspace team can read are listed.
+   * @param {{since: string|Date, until: string|Date}} window `since` inclusive, `until` exclusive, at most 31 days
+   *   apart. A Date is sent as UTC.
+   * @returns {Promise<{since: string, until: string, decided: Array<Object>, changed: Array<Object>,
+   *   conflicts: Array<Object>, quiet: boolean, coverage: Object, truncated: boolean}>}
+   * @throws {APIError} 400 `invalid_window` for a backwards, unreadable or over-long window.
+   */
+  async getDigest({ since, until } = {}) {
+    return readView(this.api, `/memory/decisions/digest${queryString({ since, until })}`);
   }
 
   /**

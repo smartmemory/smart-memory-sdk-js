@@ -11,6 +11,6 @@ export function installInterceptor(authCore, { urlPatterns = [], fetchFn, apiBas
   return (input, options) => {
     const url = input instanceof Request ? input.url : String(input);
     return !urlPatterns.length || urlPatterns.some(pattern => url.includes(pattern))
-      ? authenticated(input, options) : transport(input, options);
+      ? authenticated(input, options) : transport(input, options); // diag-door: caller-transport-untrusted
   };
 }

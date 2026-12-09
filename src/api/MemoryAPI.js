@@ -17,7 +17,11 @@
 
 import { decodeReceipt, legacyNoStatus } from './receipt.js'; // legacyNoStatus: TODO(SVC-INGEST-WAIT-STATUS-1)
 import { awaitReceipt } from './awaitReceipt.js';
-import { resolveIdempotencyKey, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
+import { isCallerReason, throwIfAborted } from './abort.js';
+import { APIError } from '../errors/APIError.js';
+import { readEvents } from './sse.js';
+import { resolveIdempotencyKeyForSave, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
+import * as diag from '../diagnostics.js';
 
 let warnedLegacyDocumentIngest = false;
 
@@ -37,6 +41,17 @@ const SEARCH_FILTER_NEAR_MISS_OPTIONS = new Set([
   'filters', 'filter', 'metadata_filter', 'metadata_filters', 'metadataFilters', 'where', 'meta_filter',
   'business_scope', 'valid_at', 'businessScopes', 'scope_go_lives', 'scopeGoLives',
 ]);
+
+
+/** `wait` is `'stored'` or `'extracted'` (docs FULL-ALIGN-1 G11); sent only when set. G98: never `'extracted'` without analysis. */
+function applyWait(body, wait, usePipeline) {
+  if (wait === null || wait === undefined) return;
+  if (wait !== 'stored' && wait !== 'extracted') throw new TypeError(`wait must be 'stored' or 'extracted', got ${JSON.stringify(wait)}`);
+  if (wait === 'extracted' && usePipeline === false) {
+    throw new TypeError("wait: 'extracted' needs usePipeline: true: a save that skips analysis is never extracted");
+  }
+  body.wait = wait;
+}
 
 /** Convert opt-in replacement qualifiers without changing nested contract field names. */
 export function validityWriteOptions({ scopeGoLives, validFrom }) {
@@ -63,15 +78,18 @@ export class MemoryAPI {
    * (TODO(SVC-INGEST-WAIT-STATUS-1): remove with the bridge).
    * @private
    */
-  async _save(path, body, { idempotencyKey, method = 'post', expectedRevision, legacyBridge = false } = {}) {
-    const key = resolveIdempotencyKey(idempotencyKey);
+  async _save(path, body, { idempotencyKey, method = 'post', expectedRevision, legacyBridge = false, signal } = {}) {
+    throwIfAborted(signal); // before a key is minted, so a cancelled save needs no secure random source
+    const key = await resolveIdempotencyKeyForSave(idempotencyKey);
     const request = snapshotRequest({ ...body, idempotency_key: key });
-    const options = submissionOptions(this.api);
+    const guard = submissionOptions(this.api);
+    const options = signal ? { ...(guard || {}), signal } : guard;
     const send = () => this.api[method](path, request, ...(options ? [options] : []));
     let raw;
     try {
-      raw = await submitWithRetry(send, { idempotencyKey: key });
+      raw = await submitWithRetry(send, { idempotencyKey: key, signal });
     } catch (error) {
+      if (isCallerReason(error, signal)) throw error; // diag-door: sdk-made-or-caller-reason
       throw mapAdmissionError(error, { expectedRevision });
     }
     return decodeReceipt(raw, { legacyBridge });
@@ -130,7 +148,14 @@ export class MemoryAPI {
    *   behaviour untouched. **Only valid with `usePipeline: false`** — the server
    *   answers 400 for the combination rather than silently ignoring it, because
    *   the ingestion pipeline has no per-item override.
+   * @param {'stored'|'extracted'} [options.wait] - INGEST-BG-SDK-1. Omitted: the service default (a hosted service
+   *   returns once the note is stored, `processing_stage: 'stored'`, and reads it with the model in the background;
+   *   `memories.awaitReceipt(receipt)` waits for the rest). `'stored'` asks for that quick return. `'extracted'`
+   *   holds the call until the model reader is done. `'extracted'` with `usePipeline: false` is refused here
+   *   (the service refuses it too: a save that skips analysis is never extracted).
    * @param {string} [options.idempotencyKey] - Reuse a persisted key for an explicit later retry.
+   * @param {AbortSignal} [options.signal] - Cancels the save, including a pending retry wait; rejects with the signal's own reason (never retried).
+   * @param {{signal?: AbortSignal}} [requestOptions] - Trailing form of `options.signal`; the inline one wins when both are set.
    * @returns {Promise<import('./receipt.js').SaveReceipt>}
    */
   async create({
@@ -141,8 +166,12 @@ export class MemoryAPI {
     profileName = null,
     conversationContext = null,
     embed = null,
+    extractDecisions = null,
+    wait = null,
     idempotencyKey,
-  }) {
+    signal: inlineSignal,
+  }, { signal: trailingSignal } = {}) {
+    const signal = inlineSignal ?? trailingSignal;
     const body = {
       content,
       memory_type: memoryType,
@@ -158,7 +187,13 @@ export class MemoryAPI {
     if (embed !== null && embed !== undefined) {
       body.embed = embed;
     }
-    return this._save('/memory/add', body, { idempotencyKey, legacyBridge: true }); // TODO(SVC-INGEST-WAIT-STATUS-1)
+    // BUG-EXPORT-CLEAR-IMPORT-DUPLICATE-DECISIONS-1: `false` adds the note with decision extraction off. Sent only
+    // when set (null keeps the service default).
+    if (extractDecisions !== null && extractDecisions !== undefined) {
+      body.extract_decisions = extractDecisions;
+    }
+    applyWait(body, wait, usePipeline);
+    return this._save('/memory/add', body, { idempotencyKey, legacyBridge: true, signal }); // TODO(SVC-INGEST-WAIT-STATUS-1)
   }
 
   async get(id) {
@@ -223,7 +258,7 @@ export class MemoryAPI {
    *
    * @param {string} id - The OLD item (the one being superseded)
    * @param {string} newItemId - The NEW item; must already exist and be in scope
-   * @param {string} [reason] - Optional human-readable reason
+   * @param {string|null} [reason] - Optional human-readable reason
    * @param {{scopeGoLives?: Array<{scope: {site: string}|null, valid_from: string|Date}>,
    *   validFrom?: string|Date}} [options] Scoped schedule or legacy global effective date.
    *   Scoped writes return a scheduled receipt and do not globally close the predecessor.
@@ -385,8 +420,11 @@ export class MemoryAPI {
    * Each result carries RerankEvidence (including expertise buckets and citation modes).
    * hopStrategy: consensus follows entities several top results agree on; relevance follows
    * best-result entities and one-off bridges; semantic asks an LLM. Omitted preserves core default.
-   * since/until: ISO strings or Dates bounding created_at in [since, until), independent of asOfDate. */
-  async search(query, { topK = 5, enableHybrid = true, memoryType = null, expertise = false, cite = false, decompose = false, multiHop = false, maxHops = 3, budgetMs = 1500, semanticHops = false, includeReference = false, includeConsolidated = false, consolidationFirst = false, asOfDate = null, asOfStrict = false, failIfConflicted = false, includeSuperseded = false, includeRetracted = false, includeArchived = false, excludeSpeculative = false, since = null, until = null, hopStrategy = null, channelWeights = null, reranker = null, metadataFilter = null, businessScope = null, validAt = null, ...unknownOptions } = {}) {
+   * since/until: ISO strings or Dates bounding created_at in [since, until), independent of asOfDate.
+   * @param {any} query Search text (TypeScript reads only this last comment block, so the tags are repeated here).
+   * @param {import('../../types/wire.js').MemorySearchParams} [options] Typed copy of the options above, `signal` included.
+   */
+  async search(query, { topK = 5, enableHybrid = true, memoryType = null, expertise = false, cite = false, decompose = false, multiHop = false, maxHops = 3, budgetMs = 1500, semanticHops = false, includeReference = false, includeConsolidated = false, consolidationFirst = false, asOfDate = null, asOfStrict = false, failIfConflicted = false, includeSuperseded = false, includeRetracted = false, includeArchived = false, excludeSpeculative = false, since = null, until = null, hopStrategy = null, channelWeights = null, reranker = null, metadataFilter = null, businessScope = null, validAt = null, signal, ...unknownOptions } = {}) {
     const body = { query, top_k: topK, enable_hybrid: enableHybrid };
     if (failIfConflicted) body.fail_if_conflicted = failIfConflicted;
     // DEV-ONBOARD-FU-SCOPED-SEARCH-NEARMISS-1: an unknown option is dropped, so a misspelt filter name
@@ -439,7 +477,7 @@ export class MemoryAPI {
     if (includeRetracted) body.include_retracted = true; // CORE-RETRACTED-RECALL-1
     if (includeArchived) body.include_archived = true;   // CORE-ARCHIVED-RECALL-1
     if (excludeSpeculative) body.exclude_speculative = true;
-    return this.api.post('/memory/search', body);
+    return signal ? this.api.post('/memory/search', body, { signal }) : this.api.post('/memory/search', body);
   }
 
   /**
@@ -462,11 +500,27 @@ export class MemoryAPI {
    * this question."; when the model cites none of its evidence, it is "The answer could not
    * be tied to a stored record." In both cases `grounded` is false.
    *
+   * `decision` (hosted, SAME-ANSWER-U4) is the current decision that matches the question, built from
+   * the stored record: the rule verbatim, the rules it replaced and the recorded reason. It is also
+   * evidence item 1. It is null when no current decision matches; show it above the prose when set.
+   * On a question about one day ("on 1 January 2026") it is the decision in force on that day, which may
+   * have been replaced since: `in_force_on` is that day (YYYY-MM-DD) and `status` may be `superseded`;
+   * `in_force_on` is absent on any other question. `rationale` is the decision's recorded rationale
+   * (empty when none) (BUG-ASK-LIMIT1-SOURCE-NOTE-OUTRANKS-DECISION-1).
+   * `lanes_failed` names the search lanes that failed for this answer (`decision-match` when the
+   * decision match could not be read); non-empty means the answer may be partial.
+   * `related_decisions` and `related_notes` (hosted, DEMO-1204-ASK-RELATED-LISTS-1) list, as `{id, text}`, the related
+   * decisions and notes the `answer` string quotes when no decision is recorded (`answers.no_decision = strict`), same
+   * order; `answer_lead` is then the opening sentence. Show the lead, then each list one item per line. They are empty
+   * (and `answer_lead` null) on every other answer, and absent from Lite and older servers: show `answer` then.
+   * `answer_notice` (same unit) holds any lines added to the end of `answer` after it was composed (a waiting
+   * suggested rule): show it below the lists.
+   *
    * @param {string} question - The natural-language question.
    * @param {Object} [options]
    * @param {number} [options.limit=5] - How many memories to retrieve as evidence (1-50).
    * @param {boolean} [options.reasoning=true] - When false, `reasoning` comes back empty.
-   * @returns {Promise<{answer: string, reasoning: string, evidence: Array<{item_id: string, content: string, memory_type: (string|null), created_at: (string|null)}>, relations: Array<{source: string, type: string, target: string, source_id: string, target_id: string}>, used_evidence_ids: Array<string>, grounded: boolean}>}
+   * @returns {Promise<{answer: string, reasoning: string, evidence: Array<{item_id: string, content: string, memory_type: (string|null), created_at: (string|null)}>, relations: Array<{source: string, type: string, target: string, source_id: string, target_id: string}>, used_evidence_ids: Array<string>, grounded: boolean, decision: ({decision_id: string, content: string, status: string, effective_at: string, replaced: Array<{decision_id: string, content: string, reason: string}>, reason: string, match: string, rationale: string, in_force_on: (string|undefined)}|null), lanes_failed: Array<string>, answer_lead?: (string|null), related_decisions?: Array<{id: string, text: string}>, related_notes?: Array<{id: string, text: string}>, answer_notice?: (string|null)}>}
    *   Relation rows carry both display labels and graph node ids; combine them as
    *   `${source_id}->${target_id}:${type}` to address the edge in a graph view.
    */
@@ -476,6 +530,55 @@ export class MemoryAPI {
     // same body on the wire for the same call.
     if (reasoning !== true) body.reasoning = reasoning;
     return this.api.post('/memory/ask', body);
+  }
+
+  /**
+   * `ask`, streamed (`POST /memory/ask/stream`, PERF-FIX-ASK-STREAM-1): yields `{ event, data }` as they arrive.
+   *
+   * Events, in order: `facts` once, before the server calls the model (`evidence`, `relations`, `decision`,
+   * `lanes_failed`, the hosted no-decision fields, and `answer_pending`: true when the model is called next); then
+   * `answer_delta` (`{ text }`) zero or more times, the answer's words as the model writes them, never the reasoning;
+   * then `done` once, exactly the object `ask` resolves to for the same question. Show `done`'s answer at the end: the
+   * deltas are only an early view of it.
+   *
+   * Errors are `ask`'s: an `APIError` before the first event (a refused question, a server error), or in place of
+   * `done` when the server ends the stream with an `error` event (for example the model failed after the facts were
+   * sent). After such an error, drop the facts you showed.
+   *
+   * Hide rule: a question already in flight when a workspace is hidden may finish; every question started after the
+   * hide is refused. Nothing after the server's final recheck fails open: when it fails, the stream ends with `error`
+   * (thrown here), never `done`. Facts already received are not recalled by a later hide.
+   *
+   * @param {string} question
+   * @param {{ limit?: number, reasoning?: boolean, signal?: AbortSignal }} [options]
+   * @returns {AsyncGenerator<{event: 'facts'|'answer_delta'|'done', data: object}>}
+   * @example
+   * for await (const { event, data } of client.memory.askStream('When does the Team plan launch?')) {
+   *   if (event === 'facts') showEvidence(data.evidence);
+   *   else if (event === 'answer_delta') appendWords(data.text);
+   *   else if (event === 'done') showAnswer(data.answer);
+   * }
+   */
+  async *askStream(question, { limit = 5, reasoning = true, signal } = {}) {
+    const body = { question, limit };
+    if (reasoning !== true) body.reasoning = reasoning;
+    const response = await this.api.request('/memory/ask/stream', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: { Accept: 'text/event-stream' },
+      ...(signal ? { signal } : {}),
+      __rawResponse: true
+    });
+    for await (const frame of readEvents(response)) {
+      if (frame.event === 'error') {
+        const status = Number(frame.data?.status) || 500;
+        const errorBody = frame.data?.body ?? {};
+        const detail = errorBody?.detail;
+        throw new APIError(typeof detail === 'string' ? detail : `HTTP ${status}`, status, errorBody);
+      }
+      yield frame;
+      if (frame.event === 'done') return;
+    }
   }
 
   /**
@@ -531,16 +634,21 @@ export class MemoryAPI {
    * kept from the receipt `result`.
    *
    * @param {string} content
-   * @param {{profileName?: string|null, extractorName?: string, context?: object, idempotencyKey?: string}} [options]
+   * `wait: 'extracted'` holds the call until the model reader is done (the receipt's `processing_stage` is
+   * `'extracted'`); `'stored'` or omitted returns once the note is stored (INGEST-BG-SDK-1).
+   *
+   * @param {{profileName?: string|null, extractorName?: string, context?: object, wait?: 'stored'|'extracted'|null, idempotencyKey?: string}} [options]
    * @returns {Promise<import('./receipt.js').SaveReceipt>}
    */
-  async ingest(content, { profileName = null, extractorName = 'llm', context = {}, idempotencyKey } = {}) {
-    return this._save('/memory/ingest', {
+  async ingest(content, { profileName = null, extractorName = 'llm', context = {}, wait = null, idempotencyKey } = {}) {
+    const body = {
       content,
       profile_name: profileName,
       extractor_name: extractorName,
       context
-    }, { idempotencyKey, legacyBridge: true }); // TODO(SVC-INGEST-WAIT-STATUS-1)
+    };
+    applyWait(body, wait, true);
+    return this._save('/memory/ingest', body, { idempotencyKey, legacyBridge: true }); // TODO(SVC-INGEST-WAIT-STATUS-1)
   }
 
   async getLineage(id) {
@@ -573,6 +681,11 @@ export class MemoryAPI {
     return this.api.get(`/memory/by-metadata?${params}`);
   }
 
+  /**
+   * A memory's graph neighbours. A decision that replaced another also lists the links it inherits.
+   * @param {string} id
+   * @returns {Promise<{neighbors: import('./linkTypes.js').NeighborRow[]}>}
+   */
   async getNeighbors(id) {
     return this.api.get(`/memory/${encodeURIComponent(id)}/neighbors`);
   }
@@ -620,7 +733,7 @@ export class MemoryAPI {
       }
       source = legacySource;
       if (!warnedLegacyDocumentIngest) {
-        console.warn('ingestDocument(content, { source }) is deprecated; content and title are ignored by the service. Pass the URL as the first argument.');
+        diag.warn('ingestDocument(content, { source }) is deprecated; content and title are ignored by the service. Pass the URL as the first argument.');
         warnedLegacyDocumentIngest = true;
       }
     }
@@ -784,7 +897,7 @@ export class MemoryAPI {
    *
    * @param {string[]} itemIds - Item IDs returned by a prior `search()` call (1-50).
    * @param {'helpful'|'misleading'|'neutral'} outcome - Feedback signal.
-   * @param {string} [query] - Original query that produced these results.
+   * @param {string|null} [query] - Original query that produced these results.
    * @returns {Promise<{updated: number, edges_strengthened: number, outcome: string}>}
    */
   async feedback(itemIds, outcome, query = null) {

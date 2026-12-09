@@ -1,3 +1,4 @@
+import * as diag from '../diagnostics.js';
 export const CLERK_APPEARANCE = {
   variables: {
     colorBackground: 'transparent',
@@ -39,6 +40,13 @@ export const CLERK_APPEARANCE = {
   },
 };
 
+/**
+ * @param {(options?: { skipCache?: boolean }) => string | null | undefined | Promise<string | null | undefined>} getToken
+ *   Clerk's `getToken`; a synchronous one is accepted too.
+ * @param {number} [attempts]
+ * @param {number} [delayMs]
+ * @returns {Promise<string | null | undefined>}
+ */
 export async function getClerkTokenWithRetry(getToken, attempts = 8, delayMs = 300) {
   for (let i = 0; i < attempts; i += 1) {
     let token = null;
@@ -55,6 +63,10 @@ export async function getClerkTokenWithRetry(getToken, attempts = 8, delayMs = 3
   return null;
 }
 
+/**
+ * @param {{ apiBaseUrl: string, getToken: (options?: { skipCache?: boolean }) => string | null | undefined | Promise<string | null | undefined> }} options
+ * @returns {Promise<{ response: Response, accessToken: string | null, workspaceId: string | null, teamId: string | null }>}
+ */
 export async function exchangeClerkSession({
   apiBaseUrl,
   getToken,
@@ -63,19 +75,21 @@ export async function exchangeClerkSession({
   if (!clerkToken) {
     throw new Error('Missing Clerk token after retries');
   }
-  const resp = await fetch(`${apiBaseUrl}/auth/clerk/session`, {
+  diag.remember(clerkToken);
+  const resp = await diag.guard(() => fetch(`${apiBaseUrl}/auth/clerk/session`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${clerkToken}` },
     credentials: 'include',
-  });
+  }));
   if (!resp.ok) {
-    const detail = await resp.text().catch(() => '');
-    throw new Error(detail || `Session bootstrap failed (${resp.status})`);
+    // Service text kept for the caller: the deny layer removes the Clerk token and any credential it echoes.
+    const detail = await resp.text().catch(() => ''); // diag-door: throw-discarded
+    throw new Error(diag.scrubText(detail) || `Session bootstrap failed (${resp.status})`);
   }
   const workspaceId = resp.headers.get('x-sm-workspace-id');
   return {
     response: resp,
-    accessToken: resp.headers.get('x-sm-access-token'),
+    accessToken: diag.remember(resp.headers.get('x-sm-access-token')),
     workspaceId,
     teamId: workspaceId,
   };

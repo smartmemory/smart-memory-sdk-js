@@ -4,6 +4,7 @@ import {
   VectorUnsupportedError
 } from '../errors/VectorErrors.js';
 import { APIError } from '../errors/APIError.js';
+import { isCallerReason } from './abort.js';
 
 /**
  * A scope reference: which collection and which model/dimension a vector lives in.
@@ -60,15 +61,16 @@ export class VectorAPI {
   }
 
   /** @private Run a request and retype 404/501/503. */
-  async _call(fn) {
+  async _call(fn, signal) {
     try {
       return await fn();
     } catch (error) {
+      if (isCallerReason(error, signal)) throw error; // diag-door: sdk-made-or-caller-reason
       const Typed = error instanceof APIError ? TYPED_ERRORS[error.status] : undefined;
       if (Typed && !(error instanceof Typed)) {
-        throw new Typed(error.message, error.status, error.detail);
+        throw new Typed(error.message, error.status, error.detail); // diag-door: sdk-error-field
       }
-      throw error;
+      throw error; // diag-door: sdk-made-or-caller-reason
     }
   }
 
@@ -113,7 +115,7 @@ export class VectorAPI {
       collection,
       include_embedding: includeEmbedding
     });
-    return this._call(() => this.api.post('/memory/vector/query', body, this._opts(signal)));
+    return this._call(() => this.api.post('/memory/vector/query', body, this._opts(signal)), signal);
   }
 
   /**
@@ -124,7 +126,7 @@ export class VectorAPI {
    * @param {{ signal?: AbortSignal }} [options]
    */
   async stats({ signal } = {}) {
-    return this._call(() => this.api.get('/memory/vector/stats', this._opts(signal)));
+    return this._call(() => this.api.get('/memory/vector/stats', this._opts(signal)), signal);
   }
 
   /**
@@ -147,7 +149,7 @@ export class VectorAPI {
       ).map(([k, v]) => [k, String(v)])
     ).toString();
     const path = `/memory/vector/items/${encodeURIComponent(itemId)}${qs ? '?' + qs : ''}`;
-    return this._call(() => this.api.get(path, this._opts(signal)));
+    return this._call(() => this.api.get(path, this._opts(signal)), signal);
   }
 
   /**
@@ -168,7 +170,7 @@ export class VectorAPI {
       Object.entries(defined({ limit, cursor, collection })).map(([k, v]) => [k, String(v)])
     ).toString();
     const path = `/memory/vector/missing${qs ? '?' + qs : ''}`;
-    return this._call(() => this.api.get(path, this._opts(signal)));
+    return this._call(() => this.api.get(path, this._opts(signal)), signal);
   }
 
   /**
@@ -185,14 +187,14 @@ export class VectorAPI {
    * @param {string} [params.collection]
    * @param {AbortSignal} [params.signal]
    * @returns {Promise<{ method: string, dims: number, space: VectorSpaceRef, points: Object[],
-   *   total: number|null (null when withheld), sampled: boolean|null (null when total is withheld), limit: number, explained_variance: number[]|null,
-   *   warnings: string[], cached: boolean }>}
+   *   total: number|null, sampled: boolean|null, limit: number, explained_variance: number[]|null,
+   *   warnings: string[], cached: boolean }>} `total` is null when withheld; `sampled` is null when `total` is.
    */
   async projection({ dims, method, limit, collection, signal } = {}) {
     const qs = new URLSearchParams(
       Object.entries(defined({ dims, method, limit, collection })).map(([k, v]) => [k, String(v)])
     ).toString();
     const path = `/memory/vector/projection${qs ? '?' + qs : ''}`;
-    return this._call(() => this.api.get(path, this._opts(signal)));
+    return this._call(() => this.api.get(path, this._opts(signal)), signal);
   }
 }

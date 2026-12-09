@@ -2,12 +2,13 @@
 //   const [text, setText, clearDraft] = useSessionDraft('studio:inputs:text', '');
 // The value lives in sessionStorage (this tab only) and survives location.reload(). Call clearDraft() on submit.
 import { useCallback, useEffect, useState } from 'react';
+import * as diag from '../../diagnostics.js';
 
 const PREFIX = 'sm:draft:';
 
 function warn(operation, key) {
   // Never log draft content or storage exceptions, which may contain the input.
-  console.warn(`[recovery] session draft ${operation} failed for key "${PREFIX + key}"`);
+  diag.warn(`[recovery] session draft ${operation} failed for key "${PREFIX + key}"`);
 }
 
 function read(key, initial) {

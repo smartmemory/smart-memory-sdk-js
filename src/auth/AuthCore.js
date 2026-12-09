@@ -2,6 +2,7 @@ import { ConnectionStatus } from '../connection/ConnectionStatus.js';
 import { TokenManager } from './TokenManager.js';
 import { RefreshManager } from './RefreshManager.js';
 import { SSOManager } from './SSOManager.js';
+import * as diag from '../diagnostics.js';
 
 // `/auth/me` 404 details that mean the identity itself is gone (smart-memory-service
 // routes/auth.py get_me: user, tenant or org default team missing). Any other 404
@@ -27,7 +28,7 @@ export class AuthCore {
     this.useCookieAuth = config.useCookieAuth ?? (this.mode === 'sso');
 
     // API key mode: simple static auth, no token management
-    this.apiKey = config.apiKey || null;
+    this.apiKey = diag.remember(config.apiKey) || null;
     if (this.apiKey) {
       this.mode = 'apiKey';
     }
@@ -119,6 +120,7 @@ export class AuthCore {
     }
 
     if (this.currentToken) {
+      diag.remember(this.currentToken);
       headers['Authorization'] = this.currentToken.startsWith('Bearer ')
         ? this.currentToken
         : `Bearer ${this.currentToken}`;
@@ -166,7 +168,7 @@ export class AuthCore {
       try {
         listener(state);
       } catch (e) {
-        console.error('Auth listener error:', e);
+        diag.error('Auth listener error', e);
       }
     });
   }
@@ -239,11 +241,11 @@ export class AuthCore {
     const controller = new AbortController();
     const timeoutMs = this.config.sessionCheckTimeoutMs ?? SESSION_CHECK_TIMEOUT_MS;
     const check = (async () => {
-      const response = await (this.config.fetchFn || globalThis.fetch.bind(globalThis))(
+      const response = await diag.guard(() => (this.config.fetchFn || globalThis.fetch.bind(globalThis))(
         `${this.apiBaseUrl}/auth/me`,
         this.getRequestOptions({ method: 'GET', headers: this.useCookieAuth ? {} : this.getAuthHeaders(), signal: controller.signal })
-      );
-      const body = response?.ok || response?.status === 404 ? await response.json().catch(() => null) : null;
+      ));
+      const body = response?.ok || response?.status === 404 ? await diag.guard(() => response.json()).catch(() => null) : null;
       return { response, body };
     })();
     check.catch(() => {});
@@ -257,7 +259,7 @@ export class AuthCore {
         }, timeoutMs);
       })]);
     } catch (error) {
-      console.warn('[auth] Session check failed; keeping local identity', error);
+      diag.warn('[auth] Session check failed; keeping local identity', error);
       return;
     } finally {
       clearTimeout(timer);
@@ -274,7 +276,7 @@ export class AuthCore {
     if (!this._isSameIdentity(body)) {
       // Another principal or org now owns the session: never carry the old
       // user, roles, tenant, workspace or refresh token over to it.
-      console.warn('[auth] Session belongs to a different user or tenant; signing out');
+      diag.warn('[auth] Session belongs to a different user or tenant; signing out');
       this.clearLocalAuth({ reason: 'user' });
       return;
     }
@@ -295,13 +297,13 @@ export class AuthCore {
 
     if (this.endpoints.logout) {
       try {
-        await fetch(`${this.apiBaseUrl}${this.endpoints.logout}`, {
+        await diag.guard(() => fetch(`${this.apiBaseUrl}${this.endpoints.logout}`, {
           ...this.getRequestOptions(),
           method: 'POST',
           headers: this.getAuthHeaders()
-        });
+        }));
       } catch (e) {
-        console.warn('Logout request failed:', e);
+        diag.warn('Logout request failed', e);
       }
     }
 
@@ -326,7 +328,7 @@ export class AuthCore {
     }
     try {
       const meUrl = `${this.apiBaseUrl}/auth/me`;
-      let response = await fetch(
+      let response = await fetch( // diag-door: throw-discarded
         meUrl,
         this.getRequestOptions({ method: 'GET', headers: this.getAuthHeaders() })
       );
@@ -335,7 +337,7 @@ export class AuthCore {
       // Retry once with cookie-only auth (no Authorization/X-Workspace-Id headers).
       let usedCookieOnlyFallback = false;
       if (!response.ok && (this.currentToken || this.tokenManager.getWorkspaceId())) {
-        response = await fetch(
+        response = await fetch( // diag-door: throw-discarded
           meUrl,
           this.getRequestOptions({ method: 'GET', headers: {} })
         );
@@ -349,7 +351,7 @@ export class AuthCore {
       if (!response.ok && response.status === 401 && this.refreshManager) {
         try {
           await this.refreshManager.refresh();
-          response = await fetch(
+          response = await fetch( // diag-door: throw-discarded
             meUrl,
             this.getRequestOptions({ method: 'GET', headers: this.getAuthHeaders() })
           );
@@ -361,7 +363,7 @@ export class AuthCore {
 
       if (!response.ok) return false;
 
-      const user = await response.json();
+      const user = await response.json(); // diag-door: throw-discarded
       this.currentUser = user;
       this.tokenManager.setUser(user);
       const defaultWorkspaceId = user?.default_workspace_id || user?.default_team_id || null;

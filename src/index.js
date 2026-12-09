@@ -28,6 +28,7 @@ export { TemporalAPI } from './api/TemporalAPI.js';
 export { GovernanceAPI } from './api/GovernanceAPI.js';
 export { EvolutionAPI } from './api/EvolutionAPI.js';
 export { ReasoningAPI } from './api/ReasoningAPI.js';
+export { ApprovalRulesAPI } from './api/ApprovalRulesAPI.js';
 export { ReasoningTracesAPI } from './api/ReasoningTracesAPI.js';
 export { OntologyAPI } from './api/OntologyAPI.js';
 export { AnalyticsAPI } from './api/AnalyticsAPI.js';
@@ -41,7 +42,7 @@ export { LockAPI } from './api/LockAPI.js';
 export { SequenceAPI } from './api/SequenceAPI.js';
 
 // Errors
-export { APIError, ConflictCheckUndecidedError, DecisionHistoryProtectedError } from './errors/APIError.js';
+export { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError } from './errors/APIError.js';
 export { SubmitScopeChangedError, UnsupportedReceiptError, AdmissionConflictError, StageChainError, STAGE_CHAIN_CODES } from './errors/ReceiptErrors.js';
 
 // 2.0 save receipt, await and retry identity (REL-CALLERS-JSSDK-1)

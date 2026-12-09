@@ -20,7 +20,7 @@ export function isAuthError(err) {
 export function isNetworkError(err) {
   if (!err) return false;
   if (err.name === 'AbortError') return true;
-  const message = typeof err === 'string' ? err : String(err.message || '');
+  const message = typeof err === 'string' ? err : String(err.message || ''); // diag-door: classify-only
   return NETWORK_MESSAGES.some((m) => message.includes(m));
 }
 

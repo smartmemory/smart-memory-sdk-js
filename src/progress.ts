@@ -20,6 +20,7 @@
  */
 
 import { fetchEventSource } from '@microsoft/fetch-event-source';
+import * as diag from './diagnostics.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -103,15 +104,15 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
     connection?.report(source, null);
   }
   function terminal(error: unknown) {
-    console.warn('[progress] Stream cannot recover', error);
+    diag.warn('[progress] Stream cannot recover', error);
     close();
     onError(error);
   }
   function recover(error: unknown, delay?: number) {
     if (closed) return;
     stop();
-    console.warn('[progress] Stream interrupted; reconnecting', error);
-    connection?.report(source, error instanceof Error ? error.message : String(error));
+    diag.warn('[progress] Stream interrupted; reconnecting', error);
+    connection?.report(source, diag.describe(error));
     timer = setTimeout(open, delay ?? Math.min(1000 * 2 ** Math.min(failures++, 5), 30000));
     onReconnect?.();
   }
@@ -133,11 +134,12 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
     try {
       const headers: Record<string, string> = { Accept: 'text/event-stream' };
       if (!auth && !options.getHeaders) {
-        if (options.token) headers.Authorization = `Bearer ${options.token}`;
-        else if (options.apiKey) headers['X-API-Key'] = options.apiKey;
+        if (options.token) headers.Authorization = `Bearer ${diag.remember(options.token)}`;
+        else if (options.apiKey) headers['X-API-Key'] = diag.remember(options.apiKey);
         if (options.workspaceId) headers['X-Workspace-Id'] = options.workspaceId;
       }
       Object.assign(headers, auth?.getAuthHeaders(), options.getHeaders?.());
+      for (const [name, value] of Object.entries(headers)) if (/^(authorization|x-api-key)$/i.test(name)) diag.remember(value);
       const workspace = new Headers(headers).get('X-Workspace-Id');
       if (initialWorkspace !== undefined && workspace !== initialWorkspace) {
         terminal(new Error('Progress workspace changed; create a new subscription'));
@@ -169,7 +171,7 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
               if (active()) { authRetried = true; recover(error, 0); }
             } catch (refreshError) {
               if (active()) {
-                if ((refreshError as { recoverable?: boolean }).recoverable === false) terminal(refreshError);
+                if ((refreshError as { recoverable?: boolean }).recoverable === false) terminal(refreshError); // diag-door: sdk-made-only
                 else recover(refreshError);
               }
             }
@@ -183,7 +185,7 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
           if (!active() || !message.data) return;
           let event: ProgressEvent;
           try { event = JSON.parse(message.data); }
-          catch (error) { console.warn('[progress] Skipping malformed SSE frame', error); return; }
+          catch (error) { diag.warn('[progress] Skipping malformed SSE frame', error); return; }
           // Advance only after consumer delivery succeeds.
           onEvent(event);
           failures = 0;
