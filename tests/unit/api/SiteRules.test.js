@@ -52,6 +52,12 @@ describe('getSiteRules', () => {
     );
   });
 
+  it('an id spelled site-rules never reaches this route', async () => {
+    const { base, decisions } = apiWith(S2);
+    await expect(decisions.getHistory('site-rules')).rejects.toThrow(/Invalid id/);
+    expect(base.get).not.toHaveBeenCalled();
+  });
+
   it.each(['invalid_scope', 'invalid_at_or_scope'])('exposes the refusal code %s', async code => {
     const error = Object.assign(new Error('bad value'), { status: 400, detail: { detail: { code, message: 'bad value' } } });
     const decisions = new DecisionAPI({ get: vi.fn().mockRejectedValue(error) });
