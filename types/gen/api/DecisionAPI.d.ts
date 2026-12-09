@@ -409,7 +409,8 @@ export class DecisionAPI {
      * @returns {Promise<{decision_id: string, source_id: string, change: string,
      *   change_kind: 'replaced'|'retracted'|'kept_beside', reviewed_by: string|null, reviewed_at: string, note: string}>}
      * @throws {APIError} 404 for an unknown or foreign decision, 409 `nothing_to_review` when it is not flagged now,
-     *   403 when the workspace's review approval refuses the caller.
+     *   409 `change_unsettled` when its source was replaced more than 64 times (the effects review row carries
+     *   `chainCut: true`), 403 when the workspace's review approval refuses the caller.
      */
     markDecisionRippleReviewed(id: string, note: string): Promise<{
         decision_id: string;
@@ -455,6 +456,38 @@ export class DecisionAPI {
                 visible: boolean;
                 from: string | null;
             } | null;
+        }>;
+    }>;
+    /**
+     * Every rule in force at one site on one date, in one call (SITE-RULES-ON-DATE-1).
+     * @param {Object} scope the site to answer for, e.g. `{site: '07'}`; sent once as a JSON `scope`.
+     * @param {{at?: string|Date, asOf?: string|Date}} [options] `at` is the date asked about (default now; a bare
+     *   `YYYY-MM-DD` is that day's UTC midnight); `asOf` answers as the workspace knew it then (default: as known now).
+     *   A Date is sent as UTC.
+     * @returns {Promise<{scope: Object, at: string, as_of: string|null, count: number,
+     *   in_force: Array<Object>, starts_later: Array<Object>, undated: Array<Object>,
+     *   unplaced: Array<{decision_id: string, content: string|null, reason: 'history_withheld'}>}>}
+     *   Each `in_force` / `starts_later` / `undated` row has `decision_id`, `content`, `decision_type`, `domain`,
+     *   `from` (since when at this site), `replaced` (the rule it replaced there) and `next` (the change already
+     *   scheduled there), each `{decision_id, visible, content, from}` or null, `recorded_at`, `recorded_by`,
+     *   `decided_by`. A rule the caller cannot read is never listed or counted.
+     * @throws {APIError} 400 `invalid_scope` or `invalid_at_or_scope`, 503 `decision_scan_cap` past the scan cap.
+     */
+    getSiteRules(scope: Object, options?: {
+        at?: string | Date;
+        asOf?: string | Date;
+    }): Promise<{
+        scope: Object;
+        at: string;
+        as_of: string | null;
+        count: number;
+        in_force: Array<Object>;
+        starts_later: Array<Object>;
+        undated: Array<Object>;
+        unplaced: Array<{
+            decision_id: string;
+            content: string | null;
+            reason: "history_withheld";
         }>;
     }>;
     /**
