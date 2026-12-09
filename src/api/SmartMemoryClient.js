@@ -36,6 +36,7 @@ import { RecallAPI } from './RecallAPI.js';
 import { PolicyAPI } from './PolicyAPI.js';
 import { VectorAPI } from './VectorAPI.js';
 import { UpgradeNudgeAPI } from './UpgradeNudgeAPI.js';
+import { AuditAPI } from './AuditAPI.js';
 
 /**
  * Main entry point for SmartMemory SDK.
@@ -50,6 +51,7 @@ export class SmartMemoryClient {
     this._api = baseAPI;
 
     this.memories = new MemoryAPI(baseAPI);
+    this.audit = new AuditAPI(baseAPI);
     this.decisions = new DecisionAPI(baseAPI);
     this.opinions = new OpinionAPI(baseAPI);
     this.graph = new GraphAPI(baseAPI);
