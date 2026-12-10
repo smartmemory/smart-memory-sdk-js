@@ -1,3 +1,7 @@
+## 2.0.27
+
+- Version copied from the smartmemory-core 2.0.27 release (single-source lockstep).
+
 ## Unreleased - `memories.delete` documents the erasure fields (BUG-ERASE-DURABLE-CLEANUP-1, 2026-12-10)
 
 Docs only (JSDoc on `MemoryAPI.delete`): it resolves to the service answer, which now carries `erasure_incomplete`, `erasure_pending` and `cleanup_queued`. No code change.
