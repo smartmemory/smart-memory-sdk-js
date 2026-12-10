@@ -273,6 +273,16 @@ export class MemoryAPI {
     });
   }
 
+  /**
+   * Delete one memory item. Resolves to the service answer: `status`, `item_id`, optional
+   * `garbage_collection`, and the erasure fields `erasure_incomplete` (boolean), `erasure_pending`
+   * (names from `learned_names`, `ontology_ids`, `content`) and `cleanup_queued` (boolean: the
+   * service kept a cleanup record and the next delete in the workspace finishes it; the item is
+   * already gone, so do not retry it). The answer never contains note text. A 503 means the item
+   * was kept: retry the same id.
+   * @param {string} id
+   * @returns {Promise<Object>}
+   */
   async delete(id) {
     return this.api.delete(`/memory/${encodeURIComponent(id)}`);
   }

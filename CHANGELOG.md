@@ -1,3 +1,7 @@
+## Unreleased - `memories.delete` documents the erasure fields (BUG-ERASE-DURABLE-CLEANUP-1, 2026-12-10)
+
+Docs only (JSDoc on `MemoryAPI.delete`): it resolves to the service answer, which now carries `erasure_incomplete`, `erasure_pending` and `cleanup_queued`. No code change.
+
 ## Unreleased - `client.audit`, list and export audit events (AUDIT-LOG-SDK-1, 2026-12-09)
 
 `audit.listEvents(workspaceId, { since, until, kinds, actor, result, targetId, cursor, limit })` reads `GET /memory/audit/events` (a page: `events`, `next_cursor`, `retention_days`, `recording_since`; Team and Enterprise, workspace and tenant admins). `audit.exportEvents(workspaceId, { since, until, format = 'jsonl', kinds, actor, result })` reads `GET /memory/audit/events/export` (Enterprise) and returns `{ filename, contentType, lines }`, `lines` an async iterable of lines (CSV header first) that releases the stream when the loop stops. A refusal throws before any line is returned.
