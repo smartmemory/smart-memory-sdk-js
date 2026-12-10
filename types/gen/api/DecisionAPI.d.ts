@@ -190,6 +190,8 @@ export class DecisionAPI {
      * @property {string[]|null} [rejected_alternatives=null]
      * @property {string|null} [rationale=null]
      * @property {string[]|null} [constraints=null]
+     * @property {string|null} [domain=null] Domain tag of the replacement, as on `create`.
+     * @property {string[]|null} [tags=null] Tags of the replacement, as on `create`.
      * @property {string|null} [decidedBy] Who decided the replacement, as the caller states it (plain text, at
      *   most 256 characters). Caller-supplied, not verified, never used for authorization (CLAIMS-BUILD-20).
      *   `data.decided_by` is accepted too.
@@ -200,7 +202,11 @@ export class DecisionAPI {
      * @param {string} decisionId
      * @param {DecisionSupersedeData | {}} [data] See `DecisionSupersedeData`. `{}` stays accepted as 2.0.11 inferred it (the
      *   service still requires `new_content` and `reason`).
-     * @returns {Promise<{old_decision_id: string, new_decision_id: string|null, status: string, review_id?: string}>}
+     * @returns {Promise<{old_decision_id: string, new_decision_id: string|null, decision_id?: string, status: string,
+     *   review_id?: string, content?: string, decision_type?: string, confidence?: number, domain?: string|null,
+     *   tags?: string[], new_decision?: Object}>}
+     *   A replaced decision answers the replacement's shape as `create` does: `decision_id` (equal to `new_decision_id`),
+     *   its fields, and `new_decision`, the same record with its own `status` (`'active'`).
      *   `status` is `'superseded'`, or `'held_for_review'` when the workspace's supersession policy is `propose`: then
      *   nothing was replaced, the old decision stays active, `new_decision_id` is null and `review_id` names the review
      *   that decides it (accept with `client.reasoning.settleReview(reviewId, {action: 'keep_b', reason})`).
@@ -226,6 +232,14 @@ export class DecisionAPI {
         rationale?: string | null | undefined;
         constraints?: string[] | null | undefined;
         /**
+         * Domain tag of the replacement, as on `create`.
+         */
+        domain?: string | null | undefined;
+        /**
+         * Tags of the replacement, as on `create`.
+         */
+        tags?: string[] | null | undefined;
+        /**
          * Who decided the replacement, as the caller states it (plain text, at
          * most 256 characters). Caller-supplied, not verified, never used for authorization (CLAIMS-BUILD-20).
          * `data.decided_by` is accepted too.
@@ -238,8 +252,15 @@ export class DecisionAPI {
     } | {}): Promise<{
         old_decision_id: string;
         new_decision_id: string | null;
+        decision_id?: string;
         status: string;
         review_id?: string;
+        content?: string;
+        decision_type?: string;
+        confidence?: number;
+        domain?: string | null;
+        tags?: string[];
+        new_decision?: Object;
     }>;
     /**
      * Retract a decision (mark as no longer valid).
@@ -397,6 +418,26 @@ export class DecisionAPI {
     }>;
     /** Add a stated dependency from id to targetId. */
     addDecisionDependsOn(id: any, targetId: any): Promise<any>;
+    /**
+     * Read a decision's links in both directions (replaced and retracted decisions included; an unreadable one is left out).
+     * @param {string} id
+     * @returns {Promise<{decision_id: string, depends_on: string[], depended_on_by: string[],
+     *   depends_on_links: Array<{id: string, suggested: boolean}>, depended_on_by_links: Array<{id: string, suggested: boolean}>}>}
+     * @throws {APIError} 404 for a missing, hidden or foreign decision.
+     */
+    getDecisionDependsOn(id: string): Promise<{
+        decision_id: string;
+        depends_on: string[];
+        depended_on_by: string[];
+        depends_on_links: Array<{
+            id: string;
+            suggested: boolean;
+        }>;
+        depended_on_by_links: Array<{
+            id: string;
+            suggested: boolean;
+        }>;
+    }>;
     /** Confirm a suggested dependency on behalf of the caller. */
     confirmDecisionDependsOn(id: any, targetId: any): Promise<any>;
     /** Remove a dependency from the dependent decision. */

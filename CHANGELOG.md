@@ -2,6 +2,10 @@
 
 - Version copied from the smartmemory-core 2.0.27 release (single-source lockstep).
 
+## Unreleased - `decisions.supersede` takes `tags` and `domain`; `decisions.getDecisionDependsOn` (BUG-DEC-SUPERSEDE-API-1)
+
+`decisions.supersede(id, { ..., domain, tags })` sends them for the replacement; the answer now also carries `decision_id` (equal to `new_decision_id`), the replacement's fields and `new_decision` (its own `status`, `active`). `decisions.getDecisionDependsOn(id)` reads `GET /memory/decisions/{id}/depends-on` (`depends_on`, `depended_on_by`, `depends_on_links`, `depended_on_by_links`). Test: `tests/decisions-supersede-links.test.js`. Types regenerated for `types/gen/api/DecisionAPI.d.ts` only.
+
 ## Unreleased - `memories.delete` documents the erasure fields (BUG-ERASE-DURABLE-CLEANUP-1, 2026-12-10)
 
 Docs only (JSDoc on `MemoryAPI.delete`): it resolves to the service answer, which now carries `erasure_incomplete`, `erasure_pending` and `cleanup_queued`. No code change.
