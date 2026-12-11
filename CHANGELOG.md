@@ -1,6 +1,6 @@
 ## Unreleased - BUG-SDK-JS-ABORT-REASON-BODY-1
 
-- Cancelling a JSON response or binary download while its body is being read now preserves the caller’s abort reason, including frozen objects and NaN.
+- Cancelling a JSON response, binary download, audit export stream, or ask event stream while its body is being read now preserves the caller’s abort reason, including frozen objects and NaN.
 
 ## Unreleased - `client.audit.verify()` (PLAT-AUDIT-VERIFY-MCP-1)
 

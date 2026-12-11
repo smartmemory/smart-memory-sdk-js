@@ -22,6 +22,16 @@ export function throwIfAborted(signal) {
   if (signal?.aborted) throw abortError(signal);
 }
 
+/** Preserve the caller's reason if the transport rejects a pending stream read after cancellation. */
+export async function readStreamChunk(reader, signal) {
+  try {
+    return await reader.read();
+  } catch (error) {
+    throwIfAborted(signal);
+    throw error;
+  }
+}
+
 /** `setTimeout` as a promise that stops at once when `signal` aborts (the timer is cleared, nothing keeps the process alive). */
 export function sleepUnlessAborted(ms, signal) {
   return new Promise((resolve, reject) => {

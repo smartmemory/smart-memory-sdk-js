@@ -579,7 +579,7 @@ export class MemoryAPI {
       ...(signal ? { signal } : {}),
       __rawResponse: true
     });
-    for await (const frame of readEvents(response)) {
+    for await (const frame of readEvents(response, signal)) {
       if (frame.event === 'error') {
         const status = Number(frame.data?.status) || 500;
         const errorBody = frame.data?.body ?? {};
