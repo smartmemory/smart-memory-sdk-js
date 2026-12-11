@@ -12,8 +12,17 @@ export interface SmartMemoryClientConfig {
   /** Static API key. Selects `apiKey` mode (no token refresh). */
   apiKey?: string;
   mode?: 'apiKey' | 'sso' | 'token' | (string & {});
-  /** Where tokens and the workspace id live. Servers use `'memory'`. */
+  /**
+   * Where tokens live. Default `'localStorage'`, or `'memory'` for an `apiKey` client. The active workspace is
+   * always kept in this client only, never in storage.
+   */
   storage?: 'localStorage' | 'sessionStorage' | 'memory' | (string & {});
+  /**
+   * Keep the workspace picked last as a stored preference (`smart_memory_workspace_preference`). It becomes active
+   * again only through `restoreWorkspacePreference()` (cookie sessions: `bootstrapSession()`), after this credential
+   * is checked there. Default false.
+   */
+  persistWorkspace?: boolean;
   useCookieAuth?: boolean;
   endpoints?: Record<string, string>;
   tokenKeys?: Record<string, string>;

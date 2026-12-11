@@ -95,9 +95,18 @@ export class SmartMemoryClient {
     this.auth.notifyListeners();
   }
 
-  /** @returns {string | null} */
+  /** @returns {string | null} The active workspace of this client only (never shared with another client or tab). */
   getWorkspaceId() {
     return this.auth.tokenManager.getWorkspaceId();
+  }
+
+  /**
+   * With `persistWorkspace: true`, make the workspace picked last active again after a reload, once this credential is
+   * checked there (see `AuthCore.restoreWorkspacePreference`). Cookie sessions run it inside `bootstrapSession()`.
+   * @returns {Promise<string | null>}
+   */
+  restoreWorkspacePreference() {
+    return this.auth.restoreWorkspacePreference();
   }
 
   /** @param {string | null | undefined} teamId Alias of `setWorkspaceId`. */

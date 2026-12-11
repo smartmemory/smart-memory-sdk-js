@@ -33,9 +33,11 @@ export class AuthCore {
       this.mode = 'apiKey';
     }
 
+    // BUG-SDK-JS-WORKSPACE-SHARED-STORAGE-1: an API-key client keeps nothing in shared storage unless asked to.
     this.tokenManager = new TokenManager({
-      storage: config.storage || 'localStorage',
-      keys: config.tokenKeys
+      storage: config.storage || (this.apiKey ? 'memory' : 'localStorage'),
+      keys: config.tokenKeys,
+      persistWorkspace: config.persistWorkspace
     });
 
     // Only set up refresh manager for non-apiKey modes
@@ -114,9 +116,12 @@ export class AuthCore {
     const headers = typeof extraHeaders?.entries === 'function' || Array.isArray(extraHeaders)
       ? Object.fromEntries(new Headers(extraHeaders)) : { ...extraHeaders };
     const workspaceId = this.tokenManager.getWorkspaceId();
+    let explicitWorkspace = false;
     for (const key of Object.keys(headers)) {
-      if (key.toLowerCase() === 'authorization' ||
-          (workspaceId && key.toLowerCase() === 'x-workspace-id')) delete headers[key];
+      if (key.toLowerCase() === 'authorization') delete headers[key];
+      // An explicit X-Workspace-Id names the workspace of this one call and is sent unchanged
+      // (BUG-SDK-JS-WORKSPACE-SHARED-STORAGE-1); the client's active workspace fills it only when absent.
+      else if (key.toLowerCase() === 'x-workspace-id' && headers[key]) explicitWorkspace = true;
     }
 
     if (this.currentToken) {
@@ -126,7 +131,7 @@ export class AuthCore {
         : `Bearer ${this.currentToken}`;
     }
 
-    if (workspaceId) {
+    if (workspaceId && !explicitWorkspace) {
       headers['X-Workspace-Id'] = workspaceId;
     }
 
@@ -147,6 +152,43 @@ export class AuthCore {
       }
     }
     return { credentials: 'include', ...extra, headers };
+  }
+
+  /**
+   * Make the stored workspace preference (`persistWorkspace: true`) active, but only after this credential is
+   * checked there: `GET /memory/workspaces/{id}` sent for that workspace must answer 2xx. A 401, 403 or 404 drops
+   * the preference with a warning; a network error or 5xx keeps it stored and leaves the active workspace as it is.
+   * A workspace picked on this client while the check runs is never replaced.
+   * @returns {Promise<string | null>} the workspace made active, or null
+   */
+  async restoreWorkspacePreference() {
+    const preference = this.tokenManager.getWorkspacePreference();
+    if (!preference) return null;
+    const before = this.tokenManager.getWorkspaceId();
+    let response;
+    try {
+      const headers = { ...this.getAuthHeaders(), 'X-Workspace-Id': preference };
+      response = await diag.guard(() => (this.config.fetchFn || globalThis.fetch.bind(globalThis))(
+        `${this.apiBaseUrl}/memory/workspaces/${encodeURIComponent(preference)}`,
+        this.getRequestOptions({ method: 'GET', headers })
+      ));
+    } catch (error) {
+      diag.warn('[auth] Workspace preference not checked (request failed); it stays stored and is not used', error);
+      return null;
+    }
+    if (response.ok) {
+      if (this.tokenManager.getWorkspaceId() !== before) return null;
+      this.tokenManager.setWorkspaceId(preference);
+      this.notifyListeners();
+      return preference;
+    }
+    if ([401, 403, 404].includes(response.status)) {
+      diag.warn(`[auth] Stored workspace preference refused for this credential (HTTP ${response.status}); dropped`);
+      this.tokenManager.clearWorkspacePreference();
+    } else {
+      diag.warn(`[auth] Workspace preference not checked (HTTP ${response.status}); it stays stored and is not used`);
+    }
+    return null;
   }
 
   addListener(listener) {
@@ -369,7 +411,8 @@ export class AuthCore {
       const defaultWorkspaceId = user?.default_workspace_id || user?.default_team_id || null;
       const workspaceId = defaultWorkspaceId || this.tokenManager.getWorkspaceId() || null;
       if (workspaceId) {
-        this.tokenManager.setWorkspaceId(workspaceId);
+        // The server default never overwrites the stored preference; restoreWorkspacePreference() checks that.
+        this.tokenManager.setWorkspaceId(workspaceId, { persist: false });
         this.tokenManager.setTenantId(user?.tenant_id || workspaceId);
       }
 
@@ -378,11 +421,12 @@ export class AuthCore {
         this.tokenManager.setAccessToken(null);
         this.currentToken = null;
         if (defaultWorkspaceId) {
-          this.tokenManager.setWorkspaceId(defaultWorkspaceId);
+          this.tokenManager.setWorkspaceId(defaultWorkspaceId, { persist: false });
         }
       }
 
       this.notifyListeners();
+      if (this.tokenManager.getWorkspacePreference()) await this.restoreWorkspacePreference();
       return true;
     } catch {
       return false;

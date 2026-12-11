@@ -173,12 +173,13 @@ it('recovers cookie-only sessions and replaces captured Authorization after refr
   expect(new Headers(transport.mock.calls[0][1].headers).has('authorization')).toBe(false);
   expect(new Headers(transport.mock.calls[2][1].headers).get('authorization')).toBe('Bearer cookie-new');
 });
-it('replaces differently cased captured workspace and CSRF headers without duplicates', async () => {
+// BUG-SDK-JS-WORKSPACE-SHARED-STORAGE-1: an explicit X-Workspace-Id names the call's workspace and is sent unchanged.
+it('keeps an explicit workspace header and replaces a differently cased captured CSRF header, without duplicates', async () => {
   transport.mockResolvedValueOnce(response(200));
   await createAuthFetch(auth)('https://service.test/memory/job', {
-    method: 'POST', headers: new Headers({ 'x-workspace-id': 'stale', 'X-CSRF-Token': 'stale' }),
+    method: 'POST', headers: new Headers({ 'x-workspace-id': 'explicit', 'X-CSRF-Token': 'stale' }),
   });
   const headers = new Headers(transport.mock.calls[0][1].headers);
-  expect(headers.get('x-workspace-id')).toBe('ws');
+  expect(headers.get('x-workspace-id')).toBe('explicit');
   expect(headers.get('x-csrf-token')).toBe('nonce');
 });

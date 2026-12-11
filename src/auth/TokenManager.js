@@ -4,7 +4,11 @@ const DEFAULT_KEYS = {
   refresh: 'smart_memory_refresh_token',
   user: 'smart_memory_user',
   tenant: 'smart_memory_tenant_id',
-  workspace: 'smart_memory_workspace_id'
+  // Old shared key for the active workspace: no longer read or written, only removed on sign-out.
+  workspace: 'smart_memory_workspace_id',
+  // BUG-SDK-JS-WORKSPACE-SHARED-STORAGE-1: written only when a client opts in with `persistWorkspace`, and read back
+  // only through `AuthCore.restoreWorkspacePreference()`, which checks the credential there first.
+  workspacePreference: 'smart_memory_workspace_preference'
 };
 
 const LEGACY_KEYS = {
@@ -20,9 +24,14 @@ export class TokenManager {
    * @param {Object} options
    * @param {'localStorage' | 'sessionStorage' | 'memory'} [options.storage='localStorage']
    * @param {Object} [options.keys] - Custom storage key names
+   * @param {boolean} [options.persistWorkspace=false] - Keep the workspace picked last as a separately named
+   *   preference in storage. The active workspace itself always lives in this instance only, so two clients (two
+   *   tabs) never move each other (BUG-SDK-JS-WORKSPACE-SHARED-STORAGE-1).
    */
-  constructor({ storage = 'localStorage', keys = {} } = {}) {
+  constructor({ storage = 'localStorage', keys = {}, persistWorkspace = false } = {}) {
     this.storageType = storage;
+    this.persistWorkspace = !!persistWorkspace && storage !== 'memory';
+    this._workspace = null;
     const workspaceKey = keys.workspace || keys.team || DEFAULT_KEYS.workspace;
     this.keys = { ...DEFAULT_KEYS, ...keys, workspace: workspaceKey };
     // Keep the custom-key alias observable for callers that inspect ``keys``.
@@ -97,20 +106,30 @@ export class TokenManager {
     this._setInStorage(this.keys.tenant, normalized);
   }
 
-  /** @returns {string | null} */
+  /** The active workspace of this instance only; never read from shared storage. @returns {string | null} */
   getWorkspaceId() {
-    if (this.storageType === 'memory') return this._memory.workspace;
-    return this._normalizeId(this._getFromStorage(this.keys.workspace, this.workspaceAliases));
+    return this._workspace;
   }
 
-  /** @param {string | null | undefined} workspaceId Pass `null` to clear it. */
-  setWorkspaceId(workspaceId) {
+  /**
+   * @param {string | null | undefined} workspaceId Pass `null` to clear it.
+   * @param {{ persist?: boolean }} [options] `persist: false` changes only this instance (a server default), not the
+   *   stored preference. The preference is written only when the instance was built with `persistWorkspace`.
+   */
+  setWorkspaceId(workspaceId, { persist = true } = {}) {
     const normalized = this._normalizeId(workspaceId);
-    if (this.storageType === 'memory') {
-      this._memory.workspace = normalized;
-      return;
-    }
-    this._setInStorage(this.keys.workspace, normalized);
+    this._workspace = normalized;
+    if (persist && this.persistWorkspace) this._setInStorage(this.keys.workspacePreference, normalized);
+  }
+
+  /** The stored preference, unchecked: never route by it before `AuthCore.restoreWorkspacePreference()`. */
+  getWorkspacePreference() {
+    if (!this.persistWorkspace) return null;
+    return this._normalizeId(this._getFromStorage(this.keys.workspacePreference));
+  }
+
+  clearWorkspacePreference() {
+    if (this.persistWorkspace) this._setInStorage(this.keys.workspacePreference, null);
   }
 
   /** @returns {string | null} */
@@ -124,6 +143,7 @@ export class TokenManager {
   }
 
   clearAll() {
+    this._workspace = null;
     if (this.storageType === 'memory') {
       this._memory = { access: null, refresh: null, user: null, tenant: null, workspace: null };
       return;

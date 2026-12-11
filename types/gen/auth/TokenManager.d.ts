@@ -4,12 +4,18 @@ export class TokenManager {
      * @param {Object} options
      * @param {'localStorage' | 'sessionStorage' | 'memory'} [options.storage='localStorage']
      * @param {Object} [options.keys] - Custom storage key names
+     * @param {boolean} [options.persistWorkspace=false] - Keep the workspace picked last as a separately named
+     *   preference in storage. The active workspace itself always lives in this instance only, so two clients (two
+     *   tabs) never move each other (BUG-SDK-JS-WORKSPACE-SHARED-STORAGE-1).
      */
     constructor(options?: {
         storage?: "localStorage" | "sessionStorage" | "memory" | undefined;
         keys?: Object | undefined;
+        persistWorkspace?: boolean | undefined;
     });
     storageType: "localStorage" | "sessionStorage" | "memory";
+    persistWorkspace: boolean;
+    _workspace: string | null;
     keys: {
         workspace: any;
         constructor: Function;
@@ -23,6 +29,7 @@ export class TokenManager {
         refresh: string;
         user: string;
         tenant: string;
+        workspacePreference: string;
     };
     workspaceAliases: any[];
     _memory: {
@@ -42,10 +49,19 @@ export class TokenManager {
     setUser(user: any): void;
     getTenantId(): string | null;
     setTenantId(tenantId: any): void;
-    /** @returns {string | null} */
+    /** The active workspace of this instance only; never read from shared storage. @returns {string | null} */
     getWorkspaceId(): string | null;
-    /** @param {string | null | undefined} workspaceId Pass `null` to clear it. */
-    setWorkspaceId(workspaceId: string | null | undefined): void;
+    /**
+     * @param {string | null | undefined} workspaceId Pass `null` to clear it.
+     * @param {{ persist?: boolean }} [options] `persist: false` changes only this instance (a server default), not the
+     *   stored preference. The preference is written only when the instance was built with `persistWorkspace`.
+     */
+    setWorkspaceId(workspaceId: string | null | undefined, options?: {
+        persist?: boolean;
+    }): void;
+    /** The stored preference, unchecked: never route by it before `AuthCore.restoreWorkspacePreference()`. */
+    getWorkspacePreference(): string | null;
+    clearWorkspacePreference(): void;
     /** @returns {string | null} */
     getTeamId(): string | null;
     /** @param {string | null | undefined} teamId */

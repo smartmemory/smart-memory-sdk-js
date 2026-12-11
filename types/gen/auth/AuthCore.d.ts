@@ -31,6 +31,14 @@ export class AuthCore {
         [k: string]: any;
     };
     getRequestOptions(extra?: {}): {};
+    /**
+     * Make the stored workspace preference (`persistWorkspace: true`) active, but only after this credential is
+     * checked there: `GET /memory/workspaces/{id}` sent for that workspace must answer 2xx. A 401, 403 or 404 drops
+     * the preference with a warning; a network error or 5xx keeps it stored and leaves the active workspace as it is.
+     * A workspace picked on this client while the check runs is never replaced.
+     * @returns {Promise<string | null>} the workspace made active, or null
+     */
+    restoreWorkspacePreference(): Promise<string | null>;
     addListener(listener: any): () => boolean;
     notifyListeners(): void;
     getLoginUrl(currentUrl: any): string;
