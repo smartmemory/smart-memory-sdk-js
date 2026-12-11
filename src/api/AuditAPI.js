@@ -95,6 +95,23 @@ export class AuditAPI {
   }
 
   /**
+   * Ask the service "was anything rewritten?" (PLAT-AUDIT-VERIFY-MCP-1, Enterprise). `GET /memory/audit/verify`; the
+   * body comes back verbatim. With `itemId`: item mode (`chain_verified` true, false or null for an all-legacy
+   * chain). Without: workspace mode, one page of the latest checkpoint manifest with one `state`. A page with
+   * `items_checked < items_total` is PARTIAL, not a whole-workspace verdict: page with `itemOffset`.
+   * The state is the service's, never recomputed here. A refusal throws `APIError`, never a result: 402 (not
+   * Enterprise; per-item status is free through `explain()`) and 503 (`chain_verification_unavailable`, no verdict
+   * was computed). `workspaceId` names the workspace of this call; left out, the client's own is used.
+   * @param {{itemId?: string|null, itemLimit?: number, itemOffset?: number, workspaceId?: string,
+   *   signal?: AbortSignal}} [options]
+   * @returns {Promise<object>}
+   */
+  async verify({ itemId = null, itemLimit = 100, itemOffset = 0, workspaceId, signal } = {}) {
+    const qs = query({ item_id: itemId, item_limit: itemLimit, item_offset: itemOffset });
+    return this.api.get(`/memory/audit/verify${qs}`, { ...(workspaceId ? { __workspaceId: workspaceId } : {}), signal });
+  }
+
+  /**
    * Export the window (at most 366 days) as `jsonl` or `csv`, oldest first. A refusal throws here, before any line
    * is returned; `lines` is an async iterable of lines (the CSV header first), released when the loop stops.
    * @param {string} workspaceId
