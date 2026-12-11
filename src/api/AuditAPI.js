@@ -101,14 +101,16 @@ export class AuditAPI {
    * `items_checked < items_total` is PARTIAL, not a whole-workspace verdict: page with `itemOffset`.
    * The state is the service's, never recomputed here. A refusal throws `APIError`, never a result: 402 (not
    * Enterprise; per-item status is free through `explain()`) and 503 (`chain_verification_unavailable`, no verdict
-   * was computed). `workspaceId` names the workspace of this call; left out, the client's own is used.
+   * was computed). `workspaceId` names the workspace of this call; left out, the client's own is used; an empty or blank one throws
+   * `TypeError` before any request.
    * @param {{itemId?: string|null, itemLimit?: number, itemOffset?: number, workspaceId?: string,
    *   signal?: AbortSignal}} [options]
    * @returns {Promise<object>}
    */
   async verify({ itemId = null, itemLimit = 100, itemOffset = 0, workspaceId, signal } = {}) {
     const qs = query({ item_id: itemId, item_limit: itemLimit, item_offset: itemOffset });
-    return this.api.get(`/memory/audit/verify${qs}`, { ...(workspaceId ? { __workspaceId: workspaceId } : {}), signal });
+    if (workspaceId != null) requireWorkspace(typeof workspaceId === 'string' ? workspaceId.trim() : workspaceId);
+    return this.api.get(`/memory/audit/verify${qs}`, { ...(workspaceId != null ? { __workspaceId: workspaceId } : {}), signal });
   }
 
   /**

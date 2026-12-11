@@ -10,6 +10,7 @@ export class SmartMemoryClient {
     connection: import("../connection/ConnectionStatus.js").ConnectionStatus;
     _api: BaseAPI;
     memories: MemoryAPI;
+    audit: AuditAPI;
     decisions: DecisionAPI;
     opinions: OpinionAPI;
     graph: GraphAPI;
@@ -138,6 +139,7 @@ export class SmartMemoryClient {
 import { AuthCore } from '../auth/AuthCore.js';
 import { BaseAPI } from './BaseAPI.js';
 import { MemoryAPI } from './MemoryAPI.js';
+import { AuditAPI } from './AuditAPI.js';
 import { DecisionAPI } from './DecisionAPI.js';
 import { OpinionAPI } from './OpinionAPI.js';
 import { GraphAPI } from './GraphAPI.js';

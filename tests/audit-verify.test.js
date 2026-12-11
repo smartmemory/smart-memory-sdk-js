@@ -32,6 +32,13 @@ describe('audit.verify', () => {
     expect(c.getWorkspaceId()).toBe('ws-own');
   });
 
+  it.each([[''], ['   '], [null]])('an explicit blank workspace %j is refused before any request', async (blank) => {
+    const { c, seen } = make(() => json(200, {}));
+    if (blank === null) { await c.audit.verify({ workspaceId: blank }); expect(seen[0].headers['X-Workspace-Id']).toBe('ws-own'); return; }
+    await expect(c.audit.verify({ workspaceId: blank })).rejects.toThrow(TypeError);
+    expect(seen).toEqual([]);
+  });
+
   it.each([[402, 'enterprise_required'], [503, 'chain_verification_unavailable']])(
     'a %i is thrown with its code, never returned as a result', async (status, code) => {
       const { c } = make(() => json(status, { detail: { error: code, upgrade_url: 'https://x.invalid/up' } }));
