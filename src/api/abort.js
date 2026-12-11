@@ -14,7 +14,7 @@ export function abortError(signal) {
  * `instanceof` or property read (a `null`, a frozen Error or a Proxy reason included).
  */
 export function isCallerReason(error, signal) {
-  return Boolean(signal?.aborted) && error === signal.reason;
+  return Boolean(signal?.aborted) && Object.is(error, signal.reason);
 }
 
 /** Throw the abort error when `signal` is already aborted. */

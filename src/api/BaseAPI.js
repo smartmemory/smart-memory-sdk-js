@@ -1,5 +1,5 @@
 import { fetchWithRecovery } from '../fetch/recovery.js';
-import { abortError, isCallerReason, throwIfAborted } from './abort.js';
+import { isCallerReason, throwIfAborted } from './abort.js';
 import * as diag from '../diagnostics.js';
 import { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError } from '../errors/APIError.js';
 
@@ -32,10 +32,11 @@ function networkMessage(error) {
 }
 
 /** Read a 2xx body; a reader throw (a JSON parse error quotes the body) becomes an SDK error with no body text. */
-async function readBody(response, kind) {
+async function readBody(response, kind, signal) {
   try {
     return await response[kind]();
   } catch (thrown) {
+    throwIfAborted(signal);
     throw new APIError(`Response body could not be read: ${diag.describe(thrown)}`, response.status, 'invalid_response');
   }
 }
@@ -108,7 +109,7 @@ export class BaseAPI {
       }
 
       if (!response.ok) {
-        throw await this._handleError(response);
+        throw await this._handleError(response, options.signal);
       }
 
       if (rawResponse) {
@@ -119,7 +120,7 @@ export class BaseAPI {
         return null;
       }
 
-      return await readBody(response, 'json');
+      return await readBody(response, 'json', options.signal);
     } catch (error) {
       // The caller's own abort reason leaves first, by identity, before any of its properties is read (null too).
       if (isCallerReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
@@ -172,9 +173,9 @@ export class BaseAPI {
         return { notModified: true, etag: responseEtag || etag };
       }
       if (!response.ok) {
-        throw await this._handleError(response);
+        throw await this._handleError(response, options.signal);
       }
-      const body = response.status === 204 ? null : await readBody(response, 'json');
+      const body = response.status === 204 ? null : await readBody(response, 'json', options.signal);
       return { notModified: false, body, etag: responseEtag };
     } catch (error) {
       // The caller's own abort reason leaves first, by identity, before any of its properties is read (null too).
@@ -215,10 +216,10 @@ export class BaseAPI {
       }
 
       if (!response.ok) {
-        throw await this._handleError(response);
+        throw await this._handleError(response, options.signal);
       }
 
-      return await readBody(response, 'arrayBuffer');
+      return await readBody(response, 'arrayBuffer', options.signal);
     } catch (error) {
       if (isCallerReason(error, options.signal)) throw error; // diag-door: sdk-made-or-caller-reason
       if (error?.recoverable === false) throw new APIError('Authentication required', 401, 'auth_expired');
@@ -257,7 +258,7 @@ export class BaseAPI {
   }
 
   /** @private */
-  async _handleError(response) {
+  async _handleError(response, signal) {
     let errorData;
     const contentType = response.headers?.get?.('content-type');
 
@@ -268,6 +269,7 @@ export class BaseAPI {
         errorData = { message: await response.text() }; // diag-door: throw-discarded
       }
     } catch {
+      throwIfAborted(signal);
       errorData = { message: `HTTP ${response.status}` };
     }
 
