@@ -158,4 +158,198 @@ describe('workspace per client (BUG-SDK-JS-WORKSPACE-SHARED-STORAGE-1)', () => {
     expect(auth.tokenManager.getWorkspaceId()).toBeNull();
     expect(localStorage.getItem(PREF_KEY)).toBeNull();
   });
+// Fix r1 (review r1 M1): a restore answered after sign-out, a credential change or another pick is dropped.
+  it('M1: sign-out while a restore is pending never reactivates or re-stores the old workspace', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    localStorage.setItem(PREF_KEY, 'ws-old');
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const fetchFn = vi.fn(async () => { await gate; return new Response('{}', { status: 200 }); });
+    const c = browserClient(fetchFn, { persistWorkspace: true });
+    const pending = c.restoreWorkspacePreference();
+    c.auth.clearLocalAuth({ reason: 'user' });
+    expect(c.getWorkspaceId()).toBeNull();
+    release();
+    expect(await pending).toBeNull();
+    expect(c.getWorkspaceId()).toBeNull();
+    expect(localStorage.getItem(PREF_KEY)).toBeNull();
+    expect(c.auth.getAuthHeaders()['X-Workspace-Id']).toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('M1: a credential change while a restore is pending drops the answer', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    localStorage.setItem(PREF_KEY, 'ws-old');
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const fetchFn = vi.fn(async () => { await gate; return new Response('{}', { status: 403 }); });
+    const c = browserClient(fetchFn, { persistWorkspace: true });
+    const pending = c.restoreWorkspacePreference();
+    c.auth.currentToken = 'jwt-another-person';
+    release();
+    expect(await pending).toBeNull();
+    expect(c.getWorkspaceId()).toBeNull();
+    // A stale refusal does not touch the stored preference either.
+    expect(localStorage.getItem(PREF_KEY)).toBe('ws-old');
+  });
+
+  it('M1: a pick made and undone while a restore is pending still wins (revision, not value)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    localStorage.setItem(PREF_KEY, 'ws-old');
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const fetchFn = vi.fn(async () => { await gate; return new Response('{}', { status: 200 }); });
+    const c = browserClient(fetchFn, { persistWorkspace: true });
+    const pending = c.restoreWorkspacePreference();
+    c.auth.tokenManager.setWorkspaceId('ws-x', { persist: false });
+    c.auth.tokenManager.setWorkspaceId(null, { persist: false });
+    release();
+    expect(await pending).toBeNull();
+    expect(c.getWorkspaceId()).toBeNull();
+  });
+
+  // Fix r1 (review r1 M2): with a stored preference, bootstrap never publishes the account default.
+  function bootstrapFetch(workspaceStatus, seen, gate) {
+    return vi.fn(async (url, init = {}) => {
+      const headers = Object.fromEntries(new Headers(init.headers || {}));
+      seen.push({ url: String(url), workspace: headers['x-workspace-id'] ?? null });
+      if (String(url).endsWith('/auth/me')) {
+        return new Response(JSON.stringify({ id: 'u1', tenant_id: 't1', default_workspace_id: 'ws-shared' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (gate) await gate;
+      return new Response('{}', { status: workspaceStatus });
+    });
+  }
+
+  function listenAndRequest(auth, published, requested) {
+    auth.addListener(state => {
+      published.push(state.workspaceId);
+      requested.push(auth.getAuthHeaders()['X-Workspace-Id'] ?? null);
+    });
+  }
+
+  it('M2: a refused preference leaves the selection unresolved, never the shared default', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    localStorage.setItem(PREF_KEY, 'ws-private');
+    const seen = [];
+    vi.stubGlobal('fetch', bootstrapFetch(403, seen));
+    try {
+      const auth = new AuthCore({ mode: 'sso', apiBaseUrl: BASE, webAppUrl: 'http://web.invalid', persistWorkspace: true });
+      const published = [];
+      const requested = [];
+      listenAndRequest(auth, published, requested);
+      expect(await auth.bootstrapSession()).toBe(true);
+      expect(auth.isAuthenticated()).toBe(true);
+      expect(auth.tokenManager.getWorkspaceId()).toBeNull();
+      expect(auth.getAuthHeaders()['X-Workspace-Id']).toBeUndefined();
+      expect(published).not.toContain('ws-shared');
+      expect(requested).not.toContain('ws-shared');
+      expect(seen.map(c => c.workspace)).not.toContain('ws-shared');
+      expect(localStorage.getItem(PREF_KEY)).toBeNull();
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('M2: a transient restore failure also leaves the selection unresolved', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    localStorage.setItem(PREF_KEY, 'ws-private');
+    const seen = [];
+    vi.stubGlobal('fetch', bootstrapFetch(503, seen));
+    try {
+      const auth = new AuthCore({ mode: 'sso', apiBaseUrl: BASE, webAppUrl: 'http://web.invalid', persistWorkspace: true });
+      expect(await auth.bootstrapSession()).toBe(true);
+      expect(auth.tokenManager.getWorkspaceId()).toBeNull();
+      expect(localStorage.getItem(PREF_KEY)).toBe('ws-private');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('M2: a listener requesting during bootstrap never sees the default while the preference is checked', async () => {
+    localStorage.setItem(PREF_KEY, 'ws-private');
+    const seen = [];
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    vi.stubGlobal('fetch', bootstrapFetch(200, seen, gate));
+    try {
+      const auth = new AuthCore({ mode: 'sso', apiBaseUrl: BASE, webAppUrl: 'http://web.invalid', persistWorkspace: true });
+      const published = [];
+      const requested = [];
+      listenAndRequest(auth, published, requested);
+      const boot = auth.bootstrapSession();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      // While the check is pending nothing routes to the account default.
+      expect(auth.tokenManager.getWorkspaceId()).toBeNull();
+      expect(auth.getAuthHeaders()['X-Workspace-Id']).toBeUndefined();
+      release();
+      expect(await boot).toBe(true);
+      expect(auth.tokenManager.getWorkspaceId()).toBe('ws-private');
+      expect(published).toEqual(['ws-private']);
+      expect(requested).toEqual(['ws-private']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('M1+M2: sign-out during the bootstrap restore ends signed out with no workspace', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    localStorage.setItem(PREF_KEY, 'ws-private');
+    const seen = [];
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    vi.stubGlobal('fetch', bootstrapFetch(200, seen, gate));
+    try {
+      const auth = new AuthCore({ mode: 'sso', apiBaseUrl: BASE, webAppUrl: 'http://web.invalid', persistWorkspace: true });
+      const boot = auth.bootstrapSession();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      auth.clearLocalAuth({ reason: 'user' });
+      release();
+      expect(await boot).toBe(false);
+      expect(auth.tokenManager.getWorkspaceId()).toBeNull();
+      expect(auth.currentUser).toBeNull();
+      expect(localStorage.getItem(PREF_KEY)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('same class: sign-out while /auth/me is pending never repopulates the session', async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      await gate;
+      return new Response(JSON.stringify({ id: 'u1', tenant_id: 't1', default_workspace_id: 'ws-shared' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }));
+    try {
+      const auth = new AuthCore({ mode: 'sso', apiBaseUrl: BASE, webAppUrl: 'http://web.invalid' });
+      const boot = auth.bootstrapSession();
+      auth.clearLocalAuth({ reason: 'user' });
+      release();
+      expect(await boot).toBe(false);
+      expect(auth.currentUser).toBeNull();
+      expect(auth.tokenManager.getWorkspaceId()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('without persistWorkspace bootstrap still publishes the server default (unchanged)', async () => {
+    const seen = [];
+    vi.stubGlobal('fetch', bootstrapFetch(200, seen));
+    try {
+      const auth = new AuthCore({ mode: 'sso', apiBaseUrl: BASE, webAppUrl: 'http://web.invalid' });
+      const published = [];
+      auth.addListener(state => published.push(state.workspaceId));
+      expect(await auth.bootstrapSession()).toBe(true);
+      expect(auth.tokenManager.getWorkspaceId()).toBe('ws-shared');
+      expect(published).toEqual(['ws-shared']);
+      expect(seen).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
