@@ -20,7 +20,8 @@ export interface SmartMemoryClientConfig {
   /**
    * Keep the workspace picked last as a stored preference (`smart_memory_workspace_preference`). It becomes active
    * again only through `restoreWorkspacePreference()` (cookie sessions: `bootstrapSession()`), after this credential
-   * is checked there. Default false.
+   * is checked there. While a stored preference is checked in `bootstrapSession()` the account default is not made
+   * active, and if the check fails no workspace is active until the app chooses one. Default false.
    */
   persistWorkspace?: boolean;
   useCookieAuth?: boolean;

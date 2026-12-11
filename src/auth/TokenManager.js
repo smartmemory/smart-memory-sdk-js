@@ -32,6 +32,9 @@ export class TokenManager {
     this.storageType = storage;
     this.persistWorkspace = !!persistWorkspace && storage !== 'memory';
     this._workspace = null;
+    // Bumped on every selection change (also back to the same value) and on clearAll, so an async check started
+    // before a change can tell it was superseded (BUG-SDK-JS-WORKSPACE-SHARED-STORAGE-1 fix r1).
+    this._workspaceRevision = 0;
     const workspaceKey = keys.workspace || keys.team || DEFAULT_KEYS.workspace;
     this.keys = { ...DEFAULT_KEYS, ...keys, workspace: workspaceKey };
     // Keep the custom-key alias observable for callers that inspect ``keys``.
@@ -111,6 +114,11 @@ export class TokenManager {
     return this._workspace;
   }
 
+  /** Counts selection changes on this instance; equal values mean no pick or clear happened in between. */
+  getWorkspaceRevision() {
+    return this._workspaceRevision;
+  }
+
   /**
    * @param {string | null | undefined} workspaceId Pass `null` to clear it.
    * @param {{ persist?: boolean }} [options] `persist: false` changes only this instance (a server default), not the
@@ -119,6 +127,7 @@ export class TokenManager {
   setWorkspaceId(workspaceId, { persist = true } = {}) {
     const normalized = this._normalizeId(workspaceId);
     this._workspace = normalized;
+    this._workspaceRevision++;
     if (persist && this.persistWorkspace) this._setInStorage(this.keys.workspacePreference, normalized);
   }
 
@@ -144,6 +153,7 @@ export class TokenManager {
 
   clearAll() {
     this._workspace = null;
+    this._workspaceRevision++;
     if (this.storageType === 'memory') {
       this._memory = { access: null, refresh: null, user: null, tenant: null, workspace: null };
       return;

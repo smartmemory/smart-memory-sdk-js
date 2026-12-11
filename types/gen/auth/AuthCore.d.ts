@@ -35,7 +35,8 @@ export class AuthCore {
      * Make the stored workspace preference (`persistWorkspace: true`) active, but only after this credential is
      * checked there: `GET /memory/workspaces/{id}` sent for that workspace must answer 2xx. A 401, 403 or 404 drops
      * the preference with a warning; a network error or 5xx keeps it stored and leaves the active workspace as it is.
-     * A workspace picked on this client while the check runs is never replaced.
+     * An answer that arrives after a sign-out, a credential change or any workspace pick or clear on this client is
+     * dropped unused (fix r1: a session and selection revision, never value equality).
      * @returns {Promise<string | null>} the workspace made active, or null
      */
     restoreWorkspacePreference(): Promise<string | null>;
@@ -56,6 +57,8 @@ export class AuthCore {
     _sessionProbe: any;
     /** Everything a session check result depends on; any change supersedes it. */
     _sessionSnapshot(): string;
+    /** The session and credential an async check was sent with (in memory only, never logged). */
+    _credentialSnapshot(): string;
     /**
      * Same principal and same tenant (org) as the cached identity (a binding must exist). The workspace
      * is the user's own pick and is deliberately not compared with the server's

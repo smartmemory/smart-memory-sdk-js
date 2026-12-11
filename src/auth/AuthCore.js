@@ -158,13 +158,15 @@ export class AuthCore {
    * Make the stored workspace preference (`persistWorkspace: true`) active, but only after this credential is
    * checked there: `GET /memory/workspaces/{id}` sent for that workspace must answer 2xx. A 401, 403 or 404 drops
    * the preference with a warning; a network error or 5xx keeps it stored and leaves the active workspace as it is.
-   * A workspace picked on this client while the check runs is never replaced.
+   * An answer that arrives after a sign-out, a credential change or any workspace pick or clear on this client is
+   * dropped unused (fix r1: a session and selection revision, never value equality).
    * @returns {Promise<string | null>} the workspace made active, or null
    */
   async restoreWorkspacePreference() {
     const preference = this.tokenManager.getWorkspacePreference();
     if (!preference) return null;
-    const before = this.tokenManager.getWorkspaceId();
+    const credential = this._credentialSnapshot();
+    const selection = this.tokenManager.getWorkspaceRevision();
     let response;
     try {
       const headers = { ...this.getAuthHeaders(), 'X-Workspace-Id': preference };
@@ -176,8 +178,11 @@ export class AuthCore {
       diag.warn('[auth] Workspace preference not checked (request failed); it stays stored and is not used', error);
       return null;
     }
+    if (this._credentialSnapshot() !== credential || this.tokenManager.getWorkspaceRevision() !== selection) {
+      diag.warn('[auth] Workspace preference check superseded (sign-out, credential or workspace change); not applied');
+      return null;
+    }
     if (response.ok) {
-      if (this.tokenManager.getWorkspaceId() !== before) return null;
       this.tokenManager.setWorkspaceId(preference);
       this.notifyListeners();
       return preference;
@@ -261,8 +266,13 @@ export class AuthCore {
 
   /** Everything a session check result depends on; any change supersedes it. */
   _sessionSnapshot() {
-    return JSON.stringify([this.sessionRevision, this.tokenEpoch, this.currentToken, this.currentUser?.id ?? null,
-      this.tokenManager.getTenantId(), this.tokenManager.getWorkspaceId()]);
+    return JSON.stringify([this._credentialSnapshot(), this.tokenManager.getWorkspaceId()]);
+  }
+
+  /** The session and credential an async check was sent with (in memory only, never logged). */
+  _credentialSnapshot() {
+    return JSON.stringify([this.sessionRevision, this.tokenEpoch, this.currentToken, this.apiKey,
+      this.currentUser?.id ?? null, this.tokenManager.getTenantId()]);
   }
 
   /**
@@ -368,6 +378,8 @@ export class AuthCore {
     if (this.mode === 'apiKey' || !this.useCookieAuth) {
       return false;
     }
+    // A sign-out while this runs wins: nothing answered for the old session is applied (fix r1, same class as M1).
+    const revision = this.sessionRevision;
     try {
       const meUrl = `${this.apiBaseUrl}/auth/me`;
       let response = await fetch( // diag-door: throw-discarded
@@ -406,27 +418,41 @@ export class AuthCore {
       if (!response.ok) return false;
 
       const user = await response.json(); // diag-door: throw-discarded
+      if (this.sessionRevision !== revision) return false;
       this.currentUser = user;
       this.tokenManager.setUser(user);
       const defaultWorkspaceId = user?.default_workspace_id || user?.default_team_id || null;
       const workspaceId = defaultWorkspaceId || this.tokenManager.getWorkspaceId() || null;
+      // A stored preference (persistWorkspace) is the user's pick: the account default is never made active or
+      // published while it is checked, and a failed check leaves no active workspace (fix r1, review r1 M2).
+      const preferencePending = !!this.tokenManager.getWorkspacePreference();
       if (workspaceId) {
         // The server default never overwrites the stored preference; restoreWorkspacePreference() checks that.
-        this.tokenManager.setWorkspaceId(workspaceId, { persist: false });
+        this.tokenManager.setWorkspaceId(preferencePending ? null : workspaceId, { persist: false });
         this.tokenManager.setTenantId(user?.tenant_id || workspaceId);
+      } else if (preferencePending) {
+        this.tokenManager.setWorkspaceId(null, { persist: false });
       }
 
       if (usedCookieOnlyFallback) {
         // Prevent future requests from sending known-bad bearer/workspace headers.
         this.tokenManager.setAccessToken(null);
         this.currentToken = null;
-        if (defaultWorkspaceId) {
+        if (defaultWorkspaceId && !preferencePending) {
           this.tokenManager.setWorkspaceId(defaultWorkspaceId, { persist: false });
         }
       }
 
-      this.notifyListeners();
-      if (this.tokenManager.getWorkspacePreference()) await this.restoreWorkspacePreference();
+      if (!preferencePending) {
+        this.notifyListeners();
+        return true;
+      }
+      const restored = await this.restoreWorkspacePreference();
+      if (this.sessionRevision !== revision) return false;
+      if (!restored) {
+        diag.warn('[auth] Workspace preference not restored; no workspace is active until one is chosen');
+        this.notifyListeners();
+      }
       return true;
     } catch {
       return false;

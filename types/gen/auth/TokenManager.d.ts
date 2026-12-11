@@ -16,6 +16,7 @@ export class TokenManager {
     storageType: "localStorage" | "sessionStorage" | "memory";
     persistWorkspace: boolean;
     _workspace: string | null;
+    _workspaceRevision: number;
     keys: {
         workspace: any;
         constructor: Function;
@@ -51,6 +52,8 @@ export class TokenManager {
     setTenantId(tenantId: any): void;
     /** The active workspace of this instance only; never read from shared storage. @returns {string | null} */
     getWorkspaceId(): string | null;
+    /** Counts selection changes on this instance; equal values mean no pick or clear happened in between. */
+    getWorkspaceRevision(): number;
     /**
      * @param {string | null | undefined} workspaceId Pass `null` to clear it.
      * @param {{ persist?: boolean }} [options] `persist: false` changes only this instance (a server default), not the
