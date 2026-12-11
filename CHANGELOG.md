@@ -1,3 +1,7 @@
+## Unreleased - BUG-SDK-JS-ABORT-REASON-BODY-1
+
+- Cancelling a JSON response, binary download, audit export stream, or ask event stream while its body is being read now preserves the caller’s abort reason, including frozen objects and NaN.
+
 ## Unreleased - `client.audit.verify()` (PLAT-AUDIT-VERIFY-MCP-1)
 
 - feat: `client.audit.verify({ itemId, itemLimit = 100, itemOffset = 0, workspaceId })` reads `GET /memory/audit/verify` and returns the body verbatim (item or workspace mode). A 402 (not Enterprise) or 503 throws `APIError` with its code (`client.audit.errorCode(err)`), never a result. Tests: `tests/audit-verify.test.js`. No type line: the SDK's `types/` has no `audit` entries today.

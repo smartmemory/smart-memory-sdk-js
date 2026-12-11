@@ -12,6 +12,8 @@
  * reads the contract code.
  */
 
+import { readStreamChunk } from './abort.js';
+
 export const EXPORT_FORMATS = ['csv', 'jsonl'];
 
 /**
@@ -47,13 +49,13 @@ function requireWorkspace(workspaceId) {
 }
 
 /** Lines of a streamed body, one string each, without the newline; the stream is released when the caller stops. */
-async function* readLines(response) {
+async function* readLines(response, signal) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let pending = '';
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await readStreamChunk(reader, signal);
       if (done) break;
       pending += decoder.decode(value, { stream: true });
       const parts = pending.split('\n');
@@ -131,7 +133,7 @@ export class AuditAPI {
     return {
       filename: named ? named[1] : null,
       contentType: response.headers?.get?.('content-type') || null,
-      lines: readLines(response),
+      lines: readLines(response, signal),
     };
   }
 }

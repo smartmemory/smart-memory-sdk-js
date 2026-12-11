@@ -1,3 +1,5 @@
+import { readStreamChunk } from './abort.js';
+
 /**
  * Server-sent events reader for streamed routes (PERF-FIX-ASK-STREAM-1).
  *
@@ -5,9 +7,10 @@
  * absent), `data:` lines are joined with newlines and parsed as JSON, comment lines (`:`) are skipped.
  *
  * @param {Response} response - An open response whose body is a `ReadableStream`.
+ * @param {AbortSignal} [signal] - Caller cancellation signal.
  * @returns {AsyncGenerator<{event: string, data: any}>}
  */
-export async function* readEvents(response) {
+export async function* readEvents(response, signal) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -15,7 +18,7 @@ export async function* readEvents(response) {
   let data = [];
   try {
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await readStreamChunk(reader, signal);
       buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
       let newline;
       while ((newline = buffer.indexOf('\n')) >= 0) {

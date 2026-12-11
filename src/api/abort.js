@@ -14,12 +14,22 @@ export function abortError(signal) {
  * `instanceof` or property read (a `null`, a frozen Error or a Proxy reason included).
  */
 export function isCallerReason(error, signal) {
-  return Boolean(signal?.aborted) && error === signal.reason;
+  return Boolean(signal?.aborted) && Object.is(error, signal.reason);
 }
 
 /** Throw the abort error when `signal` is already aborted. */
 export function throwIfAborted(signal) {
   if (signal?.aborted) throw abortError(signal);
+}
+
+/** Preserve the caller's reason if the transport rejects a pending stream read after cancellation. */
+export async function readStreamChunk(reader, signal) {
+  try {
+    return await reader.read();
+  } catch (error) {
+    throwIfAborted(signal);
+    throw error;
+  }
 }
 
 /** `setTimeout` as a promise that stops at once when `signal` aborts (the timer is cleared, nothing keeps the process alive). */
