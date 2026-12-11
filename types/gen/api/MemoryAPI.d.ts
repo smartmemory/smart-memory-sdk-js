@@ -72,6 +72,11 @@ export class MemoryAPI {
      *   behaviour untouched. **Only valid with `usePipeline: false`** — the server
      *   answers 400 for the combination rather than silently ignoring it, because
      *   the ingestion pipeline has no per-item override.
+     * @param {'stored'|'extracted'} [options.wait] - INGEST-BG-SDK-1. Omitted: the service default (a hosted service
+     *   returns once the note is stored, `processing_stage: 'stored'`, and reads it with the model in the background;
+     *   `memories.awaitReceipt(receipt)` waits for the rest). `'stored'` asks for that quick return. `'extracted'`
+     *   holds the call until the model reader is done. `'extracted'` with `usePipeline: false` is refused here
+     *   (the service refuses it too: a save that skips analysis is never extracted).
      * @param {string} [options.idempotencyKey] - Reuse a persisted key for an explicit later retry.
      * @param {AbortSignal} [options.signal] - Cancels the save, including a pending retry wait; rejects with the signal's own reason (never retried).
      * @param {{signal?: AbortSignal}} [requestOptions] - Trailing form of `options.signal`; the inline one wins when both are set.
@@ -85,6 +90,7 @@ export class MemoryAPI {
         profileName?: string | undefined;
         conversationContext?: Object | undefined;
         embed?: boolean | undefined;
+        wait?: "stored" | "extracted" | undefined;
         idempotencyKey?: string | undefined;
         signal?: AbortSignal | undefined;
     }, options2?: {
@@ -167,7 +173,17 @@ export class MemoryAPI {
         }>;
         validFrom?: string | Date;
     }): Promise<any>;
-    delete(id: any): Promise<any>;
+    /**
+     * Delete one memory item. Resolves to the service answer: `status`, `item_id`, optional
+     * `garbage_collection`, and the erasure fields `erasure_incomplete` (boolean), `erasure_pending`
+     * (names from `learned_names`, `ontology_ids`, `content`) and `cleanup_queued` (boolean: the
+     * service kept a cleanup record and the next delete in the workspace finishes it; the item is
+     * already gone, so do not retry it). The answer never contains note text. A 503 means the item
+     * was kept: retry the same id.
+     * @param {string} id
+     * @returns {Promise<Object>}
+     */
+    delete(id: string): Promise<Object>;
     /**
      * List memory items, optionally filtered by an exact metadata match.
      *
@@ -462,13 +478,17 @@ export class MemoryAPI {
      * kept from the receipt `result`.
      *
      * @param {string} content
-     * @param {{profileName?: string|null, extractorName?: string, context?: object, idempotencyKey?: string}} [options]
+     * `wait: 'extracted'` holds the call until the model reader is done (the receipt's `processing_stage` is
+     * `'extracted'`); `'stored'` or omitted returns once the note is stored (INGEST-BG-SDK-1).
+     *
+     * @param {{profileName?: string|null, extractorName?: string, context?: object, wait?: 'stored'|'extracted'|null, idempotencyKey?: string}} [options]
      * @returns {Promise<import('./receipt.js').SaveReceipt>}
      */
     ingest(content: string, options?: {
         profileName?: string | null;
         extractorName?: string;
         context?: object;
+        wait?: "stored" | "extracted" | null;
         idempotencyKey?: string;
     }): Promise<import("./receipt.js").SaveReceipt>;
     getLineage(id: any): Promise<any>;

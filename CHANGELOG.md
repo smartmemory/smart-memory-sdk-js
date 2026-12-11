@@ -1,3 +1,7 @@
+## Unreleased - `client.audit.verify()` (PLAT-AUDIT-VERIFY-MCP-1)
+
+- feat: `client.audit.verify({ itemId, itemLimit = 100, itemOffset = 0, workspaceId })` reads `GET /memory/audit/verify` and returns the body verbatim (item or workspace mode). A 402 (not Enterprise) or 503 throws `APIError` with its code (`client.audit.errorCode(err)`), never a result. Tests: `tests/audit-verify.test.js`. No type line: the SDK's `types/` has no `audit` entries today.
+
 ## 2.0.27
 
 - Version copied from the smartmemory-core 2.0.27 release (single-source lockstep).
