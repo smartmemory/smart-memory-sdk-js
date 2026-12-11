@@ -47,8 +47,14 @@ export class SmartMemoryClient {
     upgradeNudges: UpgradeNudgeAPI;
     /** @param {string | null | undefined} workspaceId Pass `null` to clear it. */
     setWorkspaceId(workspaceId: string | null | undefined): void;
-    /** @returns {string | null} */
+    /** @returns {string | null} The active workspace of this client only (never shared with another client or tab). */
     getWorkspaceId(): string | null;
+    /**
+     * With `persistWorkspace: true`, make the workspace picked last active again after a reload, once this credential is
+     * checked there (see `AuthCore.restoreWorkspacePreference`). Cookie sessions run it inside `bootstrapSession()`.
+     * @returns {Promise<string | null>}
+     */
+    restoreWorkspacePreference(): Promise<string | null>;
     /** @param {string | null | undefined} teamId Alias of `setWorkspaceId`. */
     setTeamId(teamId: string | null | undefined): void;
     /** @returns {string | null} */

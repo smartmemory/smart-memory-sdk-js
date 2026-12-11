@@ -77,21 +77,26 @@ describe('TokenManager', () => {
       expect(localStorage.getItem('access_token')).toBeNull();
     });
 
-    it('should migrate the previous canonical team key on workspace read', () => {
+    // BUG-SDK-JS-WORKSPACE-SHARED-STORAGE-1: the active workspace is per instance; shared keys are never read as it.
+    it('should not take the active workspace from the old shared or legacy team keys', () => {
       localStorage.setItem('smart_memory_team_id', 'workspace-legacy');
+      localStorage.setItem('team_id', 'workspace-older-alias');
+      localStorage.setItem('smart_memory_workspace_id', 'workspace-shared');
       const tm = new TokenManager({ storage: 'localStorage' });
 
-      expect(tm.getWorkspaceId()).toBe('workspace-legacy');
-      expect(localStorage.getItem('smart_memory_workspace_id')).toBe('workspace-legacy');
-      expect(localStorage.getItem('smart_memory_team_id')).toBeNull();
+      expect(tm.getWorkspaceId()).toBeNull();
+      expect(tm.getTeamId()).toBeNull();
+      tm.setWorkspaceId('workspace-own');
+      expect(localStorage.getItem('smart_memory_workspace_id')).toBe('workspace-shared');
     });
 
-    it('should keep reading older team aliases through getTeamId', () => {
+    it('should remove the old shared and legacy team keys on clearAll', () => {
+      localStorage.setItem('smart_memory_workspace_id', 'workspace-shared');
       localStorage.setItem('team_id', 'workspace-older-alias');
       const tm = new TokenManager({ storage: 'localStorage' });
+      tm.clearAll();
 
-      expect(tm.getTeamId()).toBe('workspace-older-alias');
-      expect(tm.getWorkspaceId()).toBe('workspace-older-alias');
+      expect(localStorage.getItem('smart_memory_workspace_id')).toBeNull();
       expect(localStorage.getItem('team_id')).toBeNull();
     });
   });
@@ -118,16 +123,21 @@ describe('TokenManager', () => {
       expect(value).toBe('workspace-via-team');
     });
 
-    it('should preserve the legacy custom team storage key', () => {
+    it('should keep the legacy custom team key name without reading it as the active workspace', () => {
       localStorage.setItem('custom_team_key', 'workspace-custom');
       const tm = new TokenManager({
         storage: 'localStorage',
         keys: { team: 'custom_team_key' }
       });
 
-      expect(tm.getWorkspaceId()).toBe('workspace-custom');
+      // The custom key stays in `keys` (cleared on sign-out) but never holds the active workspace any more.
+      expect(tm.keys.workspace).toBe('custom_team_key');
+      expect(tm.getWorkspaceId()).toBeNull();
       tm.setWorkspaceId('workspace-updated');
-      expect(localStorage.getItem('custom_team_key')).toBe('workspace-updated');
+      expect(tm.getWorkspaceId()).toBe('workspace-updated');
+      expect(localStorage.getItem('custom_team_key')).toBe('workspace-custom');
+      tm.clearAll();
+      expect(localStorage.getItem('custom_team_key')).toBeNull();
     });
   });
 

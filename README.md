@@ -172,7 +172,8 @@ const client = new SmartMemoryClient({
     refresh: '/auth/refresh',   // token refresh
     logout: '/auth/logout'      // optional override
   },
-  storage: 'localStorage',      // 'localStorage' | 'sessionStorage' | 'memory'
+  storage: 'localStorage',      // 'localStorage' | 'sessionStorage' | 'memory' (apiKey clients default to 'memory')
+  persistWorkspace: false,      // true: remember the last workspace; client.restoreWorkspacePreference() re-checks it; no workspace is active until it passes or one is chosen
   tokenKeys: {                   // custom storage key names
     access: 'smart_memory_auth_token',
     refresh: 'smart_memory_refresh_token',
