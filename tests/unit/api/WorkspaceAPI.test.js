@@ -12,6 +12,13 @@ function mockBaseAPI() {
 }
 
 describe('WorkspaceAPI', () => {
+  it('preserves incomplete lists and their usable rows', async () => {
+    const api = mockBaseAPI();
+    const partial = { incomplete: true, workspaces: [{ workspace_id: 'ws_personal_admin' }] };
+    api.get.mockResolvedValue(partial);
+    expect(await new WorkspaceAPI(api).list()).toEqual(partial);
+  });
+
   it('lists workspaces', async () => {
     const api = mockBaseAPI();
     const workspaces = new WorkspaceAPI(api);

@@ -9,7 +9,8 @@ export class WorkspaceAPI {
   }
 
   /**
-   * List the workspaces visible in the active tenant. `includeHidden: true` adds the hidden workspaces still inside
+   * List visible workspaces. If `incomplete` is true, retry before treating a missing row as unavailable.
+   * `includeHidden: true` adds the hidden workspaces still inside
    * their restore window that the caller may restore (`?include=hidden`). The response carries `capabilities`
    * (`["lifecycle.v1"]` when the API serves the lifecycle routes); every list response refreshes the lifecycle
    * capability this instance remembers (see `_lifecycleSupported`).

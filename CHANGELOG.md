@@ -1,3 +1,7 @@
+## Unreleased - Workspace list (ASTRA-FIX-DEMO-14)
+
+Document and test the incomplete flag passed through with workspace rows.
+
 ## Unreleased - BUG-SDK-JS-ABORT-REASON-BODY-1
 
 - Cancelling a JSON response, binary download, audit export stream, or ask event stream while its body is being read now preserves the caller’s abort reason, including frozen objects and NaN.
