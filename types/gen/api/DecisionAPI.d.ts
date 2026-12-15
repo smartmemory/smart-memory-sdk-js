@@ -183,7 +183,11 @@ export class DecisionAPI {
      * @typedef {Object} DecisionSupersedeData
      * @property {Array<{scope: {site: string}|null, valid_from: string|Date}>} [scopeGoLives]
      * @property {string|Date} [validFrom] Legacy global date, incompatible with scopeGoLives.
-     * @property {string} new_content
+     * @property {string} [new_content] The replacement's text. Exactly one of `new_content` and `replacementId` is sent.
+     * @property {string} [replacementId] A decision already saved (CORE-DECISION-CURRENT-BY-TIME-1): it is linked as the
+     *   replacement, never rewritten; send only `reason` with it. `data.replacement_id` is accepted too. The service
+     *   answers 409 `{code}` `same_record`, `replacement_not_current` or `replacement_older`, and 404 for an id this
+     *   workspace cannot read. In a `propose` workspace the saved decision stays current while the review waits.
      * @property {string} [new_decision_type='inference']
      * @property {number} [new_confidence=0.8]
      * @property {string} reason
@@ -224,7 +228,17 @@ export class DecisionAPI {
          * Legacy global date, incompatible with scopeGoLives.
          */
         validFrom?: string | Date | undefined;
-        new_content: string;
+        /**
+         * The replacement's text. Exactly one of `new_content` and `replacementId` is sent.
+         */
+        new_content?: string | undefined;
+        /**
+         * A decision already saved (CORE-DECISION-CURRENT-BY-TIME-1): it is linked as the
+         * replacement, never rewritten; send only `reason` with it. `data.replacement_id` is accepted too. The service
+         * answers 409 `{code}` `same_record`, `replacement_not_current` or `replacement_older`, and 404 for an id this
+         * workspace cannot read. In a `propose` workspace the saved decision stays current while the review waits.
+         */
+        replacementId?: string | undefined;
         new_decision_type?: string | undefined;
         new_confidence?: number | undefined;
         reason: string;

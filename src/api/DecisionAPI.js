@@ -106,7 +106,7 @@ function statedBy({ decidedBy, recommendedBy }) {
 /** The body keys `POST /memory/decisions/{id}/supersede` accepts (SupersedeRequest), sent as given. */
 const SUPERSEDE_KEYS = new Set([
   'new_content', 'new_decision_type', 'new_confidence', 'reason', 'rejected_alternatives', 'rationale', 'constraints',
-  'decided_by', 'recommended_by', 'valid_from', 'scope_go_lives', 'domain', 'tags'
+  'decided_by', 'recommended_by', 'valid_from', 'scope_go_lives', 'domain', 'tags', 'replacement_id'
 ]);
 
 /**
@@ -114,9 +114,23 @@ const SUPERSEDE_KEYS = new Set([
  * @throws {TypeError} on an unknown key, or one field given in both spellings with different values
  */
 function supersedeBody(data) {
-  const { scopeGoLives, validFrom, decidedBy, recommendedBy, ...rest } = data;
+  const { scopeGoLives, validFrom, decidedBy, recommendedBy, replacementId, ...rest } = data;
   const unknown = Object.keys(rest).filter(key => !SUPERSEDE_KEYS.has(key));
   if (unknown.length) throw new TypeError(`supersede: unknown field(s) ${unknown.join(', ')}`);
+  if (replacementId != null) {
+    if (rest.replacement_id != null && rest.replacement_id !== replacementId) {
+      throw new TypeError('supersede: replacement_id given twice with different values');
+    }
+    rest.replacement_id = replacementId;
+  }
+  if (rest.replacement_id != null) {
+    // CORE-DECISION-CURRENT-BY-TIME-1: a saved decision is linked as it is; the service refuses any replacement field.
+    const extra = [...Object.keys(rest), ...(decidedBy != null ? ['decidedBy'] : []), ...(recommendedBy != null ? ['recommendedBy'] : []),
+      ...(scopeGoLives != null ? ['scopeGoLives'] : []), ...(validFrom != null ? ['validFrom'] : [])]
+      .filter(key => key !== 'reason' && key !== 'replacement_id');
+    if (extra.length) throw new TypeError(`supersede: replacement_id names a saved decision; drop ${extra.join(', ')}`);
+    return { reason: rest.reason, replacement_id: rest.replacement_id };
+  }
   const stated = statedBy({ decidedBy, recommendedBy });
   for (const [key, value] of Object.entries(stated)) {
     if (rest[key] != null && rest[key] !== value) throw new TypeError(`supersede: ${key} given twice with different values`);
@@ -336,7 +350,11 @@ export class DecisionAPI {
    * @typedef {Object} DecisionSupersedeData
    * @property {Array<{scope: {site: string}|null, valid_from: string|Date}>} [scopeGoLives]
    * @property {string|Date} [validFrom] Legacy global date, incompatible with scopeGoLives.
-   * @property {string} new_content
+   * @property {string} [new_content] The replacement's text. Exactly one of `new_content` and `replacementId` is sent.
+   * @property {string} [replacementId] A decision already saved (CORE-DECISION-CURRENT-BY-TIME-1): it is linked as the
+   *   replacement, never rewritten; send only `reason` with it. `data.replacement_id` is accepted too. The service
+   *   answers 409 `{code}` `same_record`, `replacement_not_current` or `replacement_older`, and 404 for an id this
+   *   workspace cannot read. In a `propose` workspace the saved decision stays current while the review waits.
    * @property {string} [new_decision_type='inference']
    * @property {number} [new_confidence=0.8]
    * @property {string} reason
