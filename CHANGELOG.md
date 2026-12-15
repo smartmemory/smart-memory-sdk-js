@@ -1,3 +1,7 @@
+## Unreleased - OPS-CI-NODE-22-1 (2026-12-15)
+
+- CI: CI setup-node reads .nvmrc (22) instead of a pinned Node 20.
+
 ## Unreleased - A replace can name a decision already saved (CORE-DECISION-CURRENT-BY-TIME-1)
 
 - feat: `decisions.supersede(id, { reason, replacementId })` (or `replacement_id`) links a decision already saved as the replacement, never rewritten; only `reason` goes with it, any replacement field is a `TypeError` before a request. `new_content` is now optional (exactly one of the two). The service answers 409 `{code}` `same_record`, `replacement_not_current` or `replacement_older`, 404 for an id this workspace cannot read, and `held_for_review` in a propose workspace (the saved decision stays current meanwhile).
