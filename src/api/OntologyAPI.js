@@ -516,9 +516,16 @@ export class OntologyAPI {
   // Contract: smart-memory-docs/docs/features/ONTO-PACKS-INSTALL-1/install-contract.json
 
   /**
-   * Install one domain pack into the current workspace. Admins of the workspace only (403 `not_admin`).
+   * Install one domain pack into the current workspace. Admins of the workspace only, for install and preview alike;
+   * an edit grant is never enough. Two 403 answers, nothing written either way:
+   *  - a caller with view only is refused early by the workspace permission check: `detail` is the plain string
+   *    'Access denied: insufficient workspace permissions' (header `X-SM-Scope-Error: insufficient_team_permissions`);
+   *  - a caller with edit but no admin reaches the installer: `detail` is `{code: 'not_admin', reasons}`.
    * `expectedPackId` and `expectedPackVersion` go together; the service refuses a half pair (400 `partial_expected`).
-   * Refusals reject with an APIError whose body is `{detail: {code, reasons}}`.
+   * Installer refusals reject with an APIError whose body is `{detail: {code, reasons}}`, code one of
+   * invalid_pack | partial_expected | seed_not_installable | missing_dependency | unsupported_dependency_version (400),
+   * not_admin (403), version_conflict | other_version_active | ambiguous_existing | name_collision |
+   * concurrent_install (409). A loser of a same-pack race gets the winner's answer or `concurrent_install`.
    * @param {Object} pack The pack file content.
    * @param {Object} [options]
    * @param {boolean} [options.dryRun=false] Preview only, nothing written.
@@ -537,7 +544,8 @@ export class OntologyAPI {
   /**
    * List the domain packs installed in the current workspace.
    * @returns {Promise<{items: Array<{pack_id: string, pack_version: string, fingerprint: (string|null),
-   *   installed_by: string, installed_at: string, kit: (Object|null)}>}>}
+   *   installed_by: (string|null), installed_at: (string|null), kit: (Object|null)}>}>}
+   *   `installed_by` and `installed_at` are null on records written before the installer kept them.
    */
   async listInstalledPacks() {
     return this.api.get('/memory/ontology/packs');
