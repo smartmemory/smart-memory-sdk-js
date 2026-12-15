@@ -1,3 +1,9 @@
+## Unreleased - Install one domain pack into a workspace (ONTO-PACKS-INSTALL-1)
+
+- feat: `ontology.installPack(pack, { dryRun, expectedPackId, expectedPackVersion })` posts to `/memory/ontology/packs/install` and `ontology.listInstalledPacks()` reads `/memory/ontology/packs` (contract `smart-memory-docs/docs/features/ONTO-PACKS-INSTALL-1/install-contract.json`). Both routes exist only while the service's `packs_install` switch is on (default off, 404 otherwise). Admins of the workspace only; refusals reject with an `APIError` carrying the status and the `{detail: {code, reasons}}` body. The expected id and version go together; the service refuses a half pair.
+- test: `tests/ontology-packs.test.js`.
+- note: `types/gen/api/OntologyAPI.d.ts` is not regenerated in this change (outside the unit's file list); `node scripts/build-types.mjs` owes it, next to three files already stale on the base (`abort`, `sse`, `AuditAPI`).
+
 ## Unreleased - OPS-CI-NODE-22-1 (2026-12-15)
 
 - CI: CI setup-node reads .nvmrc (22) instead of a pinned Node 20.

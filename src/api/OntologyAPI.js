@@ -60,6 +60,9 @@
  *   POST /memory/ontology/queue/{id}/edit-promote
  *   POST /memory/ontology/queue/{id}/assign
  *   POST /memory/ontology/queue/bulk
+ *   --- ONTO-PACKS-INSTALL-1 (ontology_packs.py, packs_install switch) ---
+ *   POST /memory/ontology/packs/install
+ *   GET  /memory/ontology/packs
  */
 export class OntologyAPI {
   constructor(baseAPI) {
@@ -506,6 +509,38 @@ export class OntologyAPI {
    */
   async resolveHitl(itemId, { action, note = null }) {
     return this.api.post(`/memory/ontology/hitl/${itemId}/resolve`, { action, note });
+  }
+
+  // --- ONTO-PACKS-INSTALL-1 domain pack install --------------------------------
+  // Both routes exist only while the service's `packs_install` switch is on (default off, 404 otherwise).
+  // Contract: smart-memory-docs/docs/features/ONTO-PACKS-INSTALL-1/install-contract.json
+
+  /**
+   * Install one domain pack into the current workspace. Admins of the workspace only (403 `not_admin`).
+   * `expectedPackId` and `expectedPackVersion` go together; the service refuses a half pair (400 `partial_expected`).
+   * Refusals reject with an APIError whose body is `{detail: {code, reasons}}`.
+   * @param {Object} pack The pack file content.
+   * @param {Object} [options]
+   * @param {boolean} [options.dryRun=false] Preview only, nothing written.
+   * @param {string} [options.expectedPackId]
+   * @param {string} [options.expectedPackVersion]
+   * @returns {Promise<{status: ('installed'|'already_installed'|'dry_run'), pack_id: string, pack_version: string,
+   *   fingerprint: string, types: string[], relations: string[], kit: Object, message: string}>}
+   */
+  async installPack(pack, { dryRun = false, expectedPackId = null, expectedPackVersion = null } = {}) {
+    const body = { pack, dry_run: dryRun };
+    if (expectedPackId != null) body.expected_pack_id = expectedPackId;
+    if (expectedPackVersion != null) body.expected_pack_version = expectedPackVersion;
+    return this.api.post('/memory/ontology/packs/install', body);
+  }
+
+  /**
+   * List the domain packs installed in the current workspace.
+   * @returns {Promise<{items: Array<{pack_id: string, pack_version: string, fingerprint: (string|null),
+   *   installed_by: string, installed_at: string, kit: (Object|null)}>}>}
+   */
+  async listInstalledPacks() {
+    return this.api.get('/memory/ontology/packs');
   }
 
   // --- ONTO-CRUD-1 read / audit / migration surface -------------------------
