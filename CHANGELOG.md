@@ -1,6 +1,7 @@
 ## Unreleased - Install one domain pack into a workspace (ONTO-PACKS-INSTALL-1)
 
 - feat: `ontology.installPack(pack, { dryRun, expectedPackId, expectedPackVersion })` posts to `/memory/ontology/packs/install` and `ontology.listInstalledPacks()` reads `/memory/ontology/packs` (contract `smart-memory-docs/docs/features/ONTO-PACKS-INSTALL-1/install-contract.json`). Both routes exist only while the service's `packs_install` switch is on (default off, 404 otherwise). Admins of the workspace only; refusals reject with an `APIError` carrying the status and the `{detail: {code, reasons}}` body. The expected id and version go together; the service refuses a half pair.
+- fix (r1): the TypeScript declarations (`types/gen/api/OntologyAPI.d.ts`) now carry both methods; `installed_by` and `installed_at` are nullable (records written before the installer kept them); the doc lists the refusal codes and the two 403 answers (view only: plain `detail` string from the workspace permission check; edit without admin: `not_admin`).
 - test: `tests/ontology-packs.test.js`.
 - note: `types/gen/api/OntologyAPI.d.ts` is not regenerated in this change (outside the unit's file list); `node scripts/build-types.mjs` owes it, next to three files already stale on the base (`abort`, `sse`, `AuditAPI`).
 
