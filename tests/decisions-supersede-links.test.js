@@ -30,6 +30,26 @@ describe('DecisionAPI.supersede tags and domain', () => {
   });
 });
 
+describe('DecisionAPI.supersede onto a saved decision (CORE-DECISION-CURRENT-BY-TIME-1)', () => {
+  it('sends only reason and replacement_id, from either spelling', async () => {
+    const { api, decisions } = recording({ old_decision_id: 'dec_1', new_decision_id: 'dec_2', status: 'superseded' });
+    await decisions.supersede('dec_1', { reason: 'saved first', replacementId: 'dec_2' });
+    await decisions.supersede('dec_1', { reason: 'saved first', replacement_id: 'dec_2' });
+    for (const [path, body] of api.post.mock.calls) {
+      expect(path).toBe('/memory/decisions/dec_1/supersede');
+      expect(body).toEqual({ reason: 'saved first', replacement_id: 'dec_2' });
+    }
+  });
+
+  it('refuses replacement fields with it before any request', async () => {
+    const { api, decisions } = recording({});
+    await expect(decisions.supersede('dec_1', { reason: 'r', replacementId: 'dec_2', new_content: 'x' })).rejects.toThrow(/drop new_content/);
+    await expect(decisions.supersede('dec_1', { reason: 'r', replacementId: 'dec_2', validFrom: '2026-12-01' })).rejects.toThrow(/drop validFrom/);
+    await expect(decisions.supersede('dec_1', { reason: 'r', replacementId: 'dec_2', replacement_id: 'dec_3' })).rejects.toThrow(/twice/);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+});
+
 describe('DecisionAPI.getDecisionDependsOn', () => {
   it('GETs the depends-on route and returns both directions', async () => {
     const links = {
