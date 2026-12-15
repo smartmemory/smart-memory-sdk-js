@@ -379,10 +379,14 @@ export class OntologyAPI {
     }): Promise<any>;
     /**
      * Install one domain pack into the current workspace. Admins of the workspace only, for install and preview alike;
-     * an edit grant is never enough. Two 403 answers, nothing written either way:
+     * an edit grant is never enough. Two 403 answers; neither changes pack state or adds a `pack_installed` event:
      *  - a caller with view only is refused early by the workspace permission check: `detail` is the plain string
      *    'Access denied: insufficient workspace permissions' (header `X-SM-Scope-Error: insufficient_team_permissions`);
-     *  - a caller with edit but no admin reaches the installer: `detail` is `{code: 'not_admin', reasons}`.
+     *    this is before the audited write door, so no workspace attempt is recorded;
+     *  - a caller with edit but no admin reaches the installer: `detail` is `{code: 'not_admin', reasons}`; where
+     *    workspace auditing applies, that denied install (not a preview) is recorded as a workspace attempt.
+     * A repeated install likewise adds no `pack_installed` but is recorded as an attempt; a preview, refused or
+     * repeated, writes neither a pack record nor an attempt record.
      * `expectedPackId` and `expectedPackVersion` go together; the service refuses a half pair (400 `partial_expected`).
      * Installer refusals reject with an APIError whose body is `{detail: {code, reasons}}`, code one of
      * invalid_pack | partial_expected | seed_not_installable | missing_dependency | unsupported_dependency_version (400),
