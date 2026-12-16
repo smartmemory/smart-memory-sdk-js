@@ -1,3 +1,7 @@
+## Unreleased - PLAT-NODE24-SWITCH-1 (2026-12-16)
+
+- Tooling: JavaScript toolchain moves from Node 22 to Node 24 (`.nvmrc`, CI `setup-node`, `engines.node` where it named 22). Tests, builds and lint run clean on 24 in the trial (PLAT-NODE24-TRIAL-1).
+
 ## Unreleased - Install one domain pack into a workspace (ONTO-PACKS-INSTALL-1)
 
 - docs (r2): `installPack` no longer says a refusal writes nothing. A refusal or repeat changes no pack state and adds no `pack_installed` event; where workspace auditing applies, an install that reaches the audited write door (a denied edit-grant install, a repeat) is recorded as a workspace attempt; a preview writes neither. Only `types/gen/api/OntologyAPI.d.ts` regenerated.
