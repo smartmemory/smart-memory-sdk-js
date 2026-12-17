@@ -25,6 +25,7 @@ const ROUTES = [
   ['getWorkspaceSettings', w => w.getWorkspaceSettings('ws 9'), 'get', '/memory/workspaces/ws%209/settings', undefined],
   ['updateWorkspaceSettings', w => w.updateWorkspaceSettings('ws 9', PATCH), 'patch', '/memory/workspaces/ws%209/settings', { stated: PATCH }],
   ['getTenantSettings', w => w.getTenantSettings(), 'get', '/memory/tenant/settings', undefined],
+  ['getPrivateWorkspaceHandover', w => w.getPrivateWorkspaceHandover(), 'get', '/memory/tenant/private-workspace-handover', undefined],
   ['updateTenantSettings', w => w.updateTenantSettings(PATCH), 'patch', '/memory/tenant/settings', { stated: PATCH }]
 ];
 
