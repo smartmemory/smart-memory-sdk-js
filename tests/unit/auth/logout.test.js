@@ -151,6 +151,73 @@ describe('a refused or lost logout is an error and leaves the local session alon
     expect(auth.isAuthenticated()).toBe(true);
   });
 
+  it('refresh 403 with /auth/me 401 keeps identity until a successful retry', async () => {
+    const override = { '/auth/refresh': () => reply(403), '/auth/me': () => reply(401) };
+    const s = service({ refresh: true, override });
+    const { auth, states } = client(s.fetchFn);
+    auth.tokenManager.setWorkspaceId('w1');
+    const events = [];
+    auth.connection.subscribe(event => events.push(event.status));
+    await expect(auth.logout()).rejects.toMatchObject({ status: 403, detail: 'logout_failed' });
+    expect(states).toEqual([]);
+    expect(events).toEqual(['connected']); // subscribe emits the initial snapshot
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.tokenManager.getUser()).toEqual({ id: 'u1', tenant_id: 't1' });
+    expect(auth.tokenManager.getWorkspaceId()).toBe('w1');
+    expect(s.calls.some(c => c.path === '/auth/me')).toBe(false);
+    expect(s.live.refresh).toBe(true);
+
+    delete override['/auth/refresh'];
+    await auth.logout();
+    expect(states).toEqual([false]);
+    nothingLive(s);
+    signedOut(auth);
+  });
+
+  it('stored 401 then cookie 403 never drops the stored credentials', async () => {
+    const s = service({ refresh: true, override: {
+      '/auth/refresh': init => reply(JSON.parse(init.body).refresh_token ? 401 : 403),
+    } });
+    const { auth, states } = client(s.fetchFn, { token: 'old', refreshToken: 'old-refresh' });
+    await expect(auth.logout()).rejects.toMatchObject({ status: 403, detail: 'logout_failed' });
+    expect(auth.tokenManager.getRefreshToken()).toBe('old-refresh');
+    expect(auth.getCurrentToken()).toBe('old');
+    expect(states).toEqual([]);
+  });
+
+  it('a renewed bearer stays private through a failed revoke and works on retry', async () => {
+    const override = { '/auth/logout': init => reply(init.headers.Authorization === 'Bearer fresh' ? 503 : 401) };
+    const s = service({ override });
+    const onTokenRefresh = vi.fn();
+    const { auth, states } = client(s.fetchFn, {
+      token: 'old', refreshToken: 'good-refresh', useCookieAuth: false,
+      endpoints: { logout: '/auth/logout' }, onTokenRefresh,
+    });
+    await expect(auth.logout()).rejects.toMatchObject({ status: 503, detail: 'logout_failed' });
+    expect(states).toEqual([]);
+    expect(onTokenRefresh).not.toHaveBeenCalled();
+    expect(auth.getCurrentToken()).toBe('old');
+    expect(auth.tokenManager.getAccessToken()).toBe('old');
+    delete override['/auth/logout'];
+    await auth.logout();
+    expect(s.calls.filter(c => c.path === '/auth/refresh')).toHaveLength(1);
+    expect(states).toEqual([false]);
+    nothingLive(s);
+    signedOut(auth);
+  });
+
+  it('does not retry with another tenant’s cookies after an account change', async () => {
+    const s = service({ override: { '/auth/logout': () => {
+      auth.currentUser = { id: 'u2', tenant_id: 't2' };
+      auth.tokenManager.setTenantId('t2');
+      return reply(401);
+    } } });
+    const { auth } = client(s.fetchFn, { token: 'old' });
+    await expect(auth.logout()).rejects.toMatchObject({ detail: 'logout_failed' });
+    expect(s.calls).toHaveLength(1);
+    expect(auth.getCurrentUser().id).toBe('u2');
+  });
+
   it('can be retried and then succeeds', async () => {
     let down = true;
     const s = service({ access: true, refresh: true });

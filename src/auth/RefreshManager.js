@@ -47,15 +47,19 @@ export class RefreshManager {
     }
   }
 
-  async #doRefresh() {
+  // Never join an ordinary refresh: its callbacks can publish identity or clear it via /auth/me.
+  refreshForLogout(refreshToken) {
+    return this.#doRefresh({ refreshToken, forLogout: true });
+  }
+
+  async #doRefresh({ refreshToken = this.tokenManager.getRefreshToken(), forLogout = false } = {}) {
     const sessionKey = this.getSessionKey?.();
     const checkSession = () => {
       if (this.getSessionKey?.() !== sessionKey) throw new DOMException('Session changed during refresh', 'AbortError');
     };
-    const refreshToken = this.tokenManager.getRefreshToken();
     if (!refreshToken && !this.useCookieAuth) {
       diag.warn('[auth] No refresh token available; authentication required');
-      await this.onRefreshFailed();
+      if (!forLogout) await this.onRefreshFailed();
       throw new SessionRefreshError('No refresh token', 401, false);
     }
 
@@ -73,13 +77,18 @@ export class RefreshManager {
       checkSession();
       if (!response.ok) {
         const definitive = response.status === 401 || response.status === 403;
-        if (definitive) await this.onRefreshFailed();
+        if (definitive && !forLogout) await this.onRefreshFailed();
         throw new SessionRefreshError(`Refresh failed: ${response.status}`, response.status, !definitive);
       }
 
       const data = await diag.guard(() => response.json());
       checkSession();
       if (typeof data.access_token !== 'string' || !data.access_token) throw new SessionRefreshError('Refresh response has no access token');
+      if (forLogout) {
+        diag.remember(data.access_token);
+        diag.remember(data.refresh_token);
+        return { accessToken: data.access_token, refreshToken: data.refresh_token || refreshToken };
+      }
       this.tokenManager.setAccessToken(data.access_token);
       if (data.refresh_token) {
         this.tokenManager.setRefreshToken(data.refresh_token);
@@ -93,7 +102,7 @@ export class RefreshManager {
       if (cause?.name === 'AbortError') throw cause; // diag-door: sdk-made-only
       const error = cause instanceof SessionRefreshError ? cause : new SessionRefreshError(`Session refresh failed: ${diag.describe(cause)}`); // diag-door: sdk-made-only
       diag.warn('[auth] Session refresh failed', error);
-      if (error.recoverable) this.connection?.report('refresh', diag.describe(error));
+      if (!forLogout && error.recoverable) this.connection?.report('refresh', diag.describe(error));
       throw error;
     }
   }

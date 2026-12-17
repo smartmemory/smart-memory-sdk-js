@@ -114,6 +114,10 @@ export class AuthCore {
   }
 
   getAuthHeaders(extraHeaders = {}) {
+    return this._authHeadersFor(this.currentToken, extraHeaders);
+  }
+
+  _authHeadersFor(token, extraHeaders = {}) {
     const headers = typeof extraHeaders?.entries === 'function' || Array.isArray(extraHeaders)
       ? Object.fromEntries(new Headers(extraHeaders)) : { ...extraHeaders };
     const workspaceId = this.tokenManager.getWorkspaceId();
@@ -125,11 +129,11 @@ export class AuthCore {
       else if (key.toLowerCase() === 'x-workspace-id' && headers[key]) explicitWorkspace = true;
     }
 
-    if (this.currentToken) {
-      diag.remember(this.currentToken);
-      headers['Authorization'] = this.currentToken.startsWith('Bearer ')
-        ? this.currentToken
-        : `Bearer ${this.currentToken}`;
+    if (token) {
+      diag.remember(token);
+      headers['Authorization'] = token.startsWith('Bearer ')
+        ? token
+        : `Bearer ${token}`;
     }
 
     if (workspaceId && !explicitWorkspace) {
@@ -230,6 +234,7 @@ export class AuthCore {
 
   /** `reason: 'user'` marks an intentional sign-out (logout, account switch); default 'expired'. */
   clearLocalAuth(options = {}) {
+    this.#logoutRetry = null;
     this.sessionRevision++;
     this.connection.signedOut({ reason: options.reason });
     // API key mode: just clear the key
@@ -359,7 +364,12 @@ export class AuthCore {
       const configured = this.endpoints.logout;
       const endpoint = configured === undefined && this.useCookieAuth ? '/auth/logout' : configured;
       if (endpoint) {
-        await this._revokeServerSession(endpoint);
+        const session = this._credentialSnapshot();
+        const checkSession = () => {
+          if (session !== this._credentialSnapshot()) throw this._logoutError('Session changed', 0);
+        };
+        await this._revokeServerSession(endpoint, session, checkSession);
+        checkSession();
       } else {
         diag.warn('[auth] No logout endpoint configured; signed out locally, the server session was not revoked');
       }
@@ -368,18 +378,24 @@ export class AuthCore {
   }
 
   /** Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`. */
-  async _revokeServerSession(endpoint) {
+  async _revokeServerSession(endpoint, session, checkSession) {
+    // A failed revoke may have rotated a single-use refresh token. Keep it private to this session's retry.
+    const retry = this.#logoutRetry?.session === session ? this.#logoutRetry : null;
     // 1. With everything this client holds. The service judges a bearer before any cookie.
-    const headers = this.getAuthHeaders();
+    const headers = this._authHeadersFor(retry?.accessToken ?? this.currentToken);
     let status = await this._postLogout(endpoint, headers);
     // 2. A stale bearer hides a live cookie session: ask again with the cookies alone.
     if (status === 401 && this.useCookieAuth && Object.keys(headers).length > 0) {
+      checkSession();
       status = await this._postLogout(endpoint, {});
     }
     // 3. An expired access credential can leave a live refresh credential behind: renew once, then revoke.
     if (status !== 401) return;
-    if (await this._renewForLogout()) {
-      status = await this._postLogout(endpoint, this.getAuthHeaders());
+    const renewed = await this._renewForLogout(retry?.refreshToken ?? this.tokenManager.getRefreshToken(), checkSession);
+    checkSession();
+    if (renewed) {
+      this.#logoutRetry = { session, ...renewed };
+      status = await this._postLogout(endpoint, this._authHeadersFor(renewed.accessToken));
       if (status === 401) throw this._logoutError('HTTP 401', 401);
     } else if (this.useCookieAuth) {
       // Every credential was refused. Another tab may have rotated the cookies meanwhile, so they are tried once more;
@@ -403,23 +419,23 @@ export class AuthCore {
     return response.status;
   }
 
-  /** True when a refresh credential was still live (and is renewed), false when every one was refused with 401. */
-  async _renewForLogout() {
-    const stored = !!this.tokenManager.getRefreshToken();
-    // The service reads a stored refresh token before the cookie, so a refused one is dropped and the cookie tried alone.
-    const tries = (stored ? 1 : 0) + (this.useCookieAuth ? 1 : 0);
-    for (let i = 0; i < tries; i++) {
+  #logoutRetry = null;
+
+  async _renewForLogout(stored, checkSession) {
+    // Try the cookie alone after a stored credential is refused, without deleting either credential.
+    const candidates = stored ? [stored] : [];
+    if (this.useCookieAuth) candidates.push(null);
+    for (const credential of candidates) {
+      checkSession();
       try {
-        await this.refreshManager.refresh();
-        return true;
+        return await this.refreshManager.refreshForLogout(credential);
       } catch (error) {
         // Only a 401 proves the credential dead: a 403 can be a CSRF refusal, anything else is no answer.
         const status = error?.status ?? 0; // diag-door: sdk-made-only
         if (status !== 401) throw this._logoutError(diag.describe(error), status);
-        this.tokenManager.setRefreshToken(null);
       }
     }
-    return false;
+    return null;
   }
 
   _logoutError(why, status) {
