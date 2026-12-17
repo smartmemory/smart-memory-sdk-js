@@ -25,7 +25,7 @@ import { isCallerReason } from './abort.js';
 import { StageChainError, STAGE_CHAIN_CODES, UnsupportedReceiptError } from '../errors/ReceiptErrors.js';
 import { decodeReceipt } from './receipt.js';
 import { awaitReceipt } from './awaitReceipt.js';
-import { resolveIdempotencyKeyForSave, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
+import { copyAttempts, resolveIdempotencyKeyForSave, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
 import * as diag from '../diagnostics.js';
 
 const MAX_TRACKED_RUNS = 1000;
@@ -276,6 +276,5 @@ function mapStageError(error, { run_id: fallbackRunId = null } = {}) {
   const mapped = new StageChainError(body.message || body.code, body.code, { // diag-door: scrubbed-service-text
     status: error.status, detail: error.detail, run_id: body.run_id ?? null, retryable: body.retryable === true,
   });
-  if (error.idempotencyKey) mapped.idempotencyKey = error.idempotencyKey;
-  return mapped;
+  return copyAttempts(error, mapped);
 }

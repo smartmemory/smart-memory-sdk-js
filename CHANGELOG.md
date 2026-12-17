@@ -1,3 +1,7 @@
+## Unreleased - A failed save says whether an earlier attempt may be stored (BUG-WEB-SAVE-OUTCOME-IGNORES-EARLIER-UNCERTAIN-ATTEMPT-1)
+
+- An error thrown by a save that gave up now carries `attemptStatuses` (what each attempt saw, 0 = transport loss) and `earlierAttemptMayHaveStored` (true when an earlier attempt got no answer, a timeout or a 5xx). Before, only the last error survived, so transport loss followed by 429s read as a plain refusal. The scoped 409 and stage-chain mappings keep both fields.
+
 ## Unreleased - PLAT-NODE24-SWITCH-1 (2026-12-16)
 
 - Tooling: JavaScript toolchain moves from Node 22 to Node 24 (`.nvmrc`, CI `setup-node`, `engines.node` where it named 22). Tests, builds and lint run clean on 24 in the trial (PLAT-NODE24-TRIAL-1).
