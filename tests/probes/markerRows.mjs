@@ -129,8 +129,7 @@ export function rows(entry) {
     },
     'E3 logout, global fetch throws the headers': async () => {
       globalThis.fetch = echoThrow;
-      await jwtAuth(undefined).logout();
-      return undefined;
+      return caught(jwtAuth(undefined).logout());
     },
     'R2.1 search, 2xx body is not JSON and quotes the key (JSON parse error text)': () =>
       caught(client(() => new Response(`{"echo": ${MARK}}`, { status: 200, headers: { 'content-type': 'application/json' } })).memories.search('x')),

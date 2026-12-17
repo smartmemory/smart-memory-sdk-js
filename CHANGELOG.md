@@ -4,6 +4,15 @@
 - types: `types/gen/api/WorkspaceAPI.d.ts` regenerated with `node scripts/build-types.mjs`.
 - test: `tests/unit/api/WorkspaceAPI.test.js` (path encoding, body, refusal passed through).
 - docs (WEB-MGMT-ACCESS-REASONS-1 review 1): `getPeople` answers carry `withheld_people_count`; people and teams the caller may not see have no row.
+## Unreleased - Logout really logs out, and useAuthActions().login exists (BUG-SDK-JS-LOGOUT-CSRF-AND-LOGIN-ACTION-1)
+
+- **Behaviour change:** `client.auth.logout()` (and `useAuth().logout` / `useAuthActions().logout`) now rejects with an `APIError` (`detail: 'logout_failed'`, `status` = the HTTP status, 0 when the server could not be reached) when the server refused the logout or did not answer, and keeps the local session so it can be retried. Before, it always resolved and showed "signed out". Success still resolves to nothing. Every caller must handle the rejection and must not redirect as if signed out; `clearLocalAuth({ reason: 'user' })` forgets the session on this device only.
+- Logout recovery now keeps local identity and credentials intact on failure and waits for revocation before notifying listeners.
+- fix: a cookie logout sends POST, the cookies and the CSRF header together (the CSRF header was dropped, so the service answered 403 and the session stayed live), and uses the client's `fetchFn`.
+- fix: a cookie client that does not name `endpoints.logout` now posts to `/auth/logout`, as the README said; before, it only forgot the session locally. `logout: null` keeps a local-only sign-out. A bearer client with no endpoint still signs out locally, now with a warning.
+- fix: a stale bearer or an expired access credential no longer hides a live one: the logout is asked again with the cookies alone, then after one renewal.
+- fix: `useAuthActions().login` was `undefined`. `login(currentUrl?)` (also on `useAuth()`) goes to the SSO login page and is safe as `onClick={login}`; outside sso mode it throws the `getLoginUrl()` error.
+- fix: a custom `fetchFn` that is the browser's own `fetch` no longer fails with "Illegal invocation" in `BaseAPI` calls.
 
 ## Unreleased - Audit declarations (AUDIT-LOG-FU-CLIENT-1)
 

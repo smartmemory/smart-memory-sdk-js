@@ -47,8 +47,14 @@ export function SmartMemoryProvider({ children, ...config }) {
     return client.auth.getLoginUrl(currentUrl);
   }, [client]);
 
+  // Safe as `onClick={login}`: anything but a string (a click event) means "use the default return URL".
+  const login = useCallback((currentUrl) => {
+    window.location.assign(client.auth.getLoginUrl(typeof currentUrl === 'string' ? currentUrl : undefined));
+  }, [client]);
+
   const authValue = {
     ...authState,
+    login,
     logout,
     hasRole,
     getLoginUrl

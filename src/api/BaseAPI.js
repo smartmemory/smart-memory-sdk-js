@@ -60,8 +60,10 @@ export class BaseAPI {
     // Native fetch requires `this` to be Window/WorkerGlobalScope. Returning
     // a bare reference and calling it as `this.fetchFn(...)` loses that
     // binding and throws "Illegal invocation". Bind to globalThis so callers
-    // can invoke the result as a free function.
-    return this._customFetchFn || globalThis.fetch.bind(globalThis);
+    // can invoke the result as a free function. A custom fetch may be that same native function, so it is called
+    // through a local variable (no receiver), never handed out bare.
+    const custom = this._customFetchFn;
+    return custom ? (url, init) => custom(url, init) : globalThis.fetch.bind(globalThis);
   }
 
   /**

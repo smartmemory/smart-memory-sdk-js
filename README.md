@@ -96,13 +96,18 @@ function App() {
 function Dashboard() {
   const { isAuthenticated, user, logout } = useAuth();
   const client = useSmartMemory();
+  const [error, setError] = useState(null);
+
+  // logout() rejects when the server refused it or could not be reached: the user is still signed in.
+  const signOut = () => logout().catch(() => setError('Sign-out failed, please try again'));
 
   if (!isAuthenticated) return <LoginRedirect />;
 
   return (
     <div>
       <p>Welcome, {user.name}</p>
-      <button onClick={logout}>Logout</button>
+      <button onClick={signOut}>Logout</button>
+      {error && <p role="alert">{error}</p>}
     </div>
   );
 }
@@ -170,7 +175,7 @@ const client = new SmartMemoryClient({
   // Optional
   endpoints: {
     refresh: '/auth/refresh',   // token refresh
-    logout: '/auth/logout'      // optional override
+    logout: '/auth/logout'      // optional override; the default for cookie sessions (sso). null: local sign-out only
   },
   storage: 'localStorage',      // 'localStorage' | 'sessionStorage' | 'memory' (apiKey clients default to 'memory')
   persistWorkspace: false,      // true: remember the last workspace; client.restoreWorkspacePreference() re-checks it; no workspace is active until it passes or one is chosen
