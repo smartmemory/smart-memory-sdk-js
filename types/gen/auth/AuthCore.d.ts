@@ -30,6 +30,9 @@ export class AuthCore {
     getAuthHeaders(extraHeaders?: {}): {
         [k: string]: any;
     };
+    _authHeadersFor(token: any, extraHeaders?: {}): {
+        [k: string]: any;
+    };
     getRequestOptions(extra?: {}): {};
     /**
      * Make the stored workspace preference (`persistWorkspace: true`) active, but only after this credential is
@@ -80,15 +83,15 @@ export class AuthCore {
      */
     logout(): Promise<void>;
     /** Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`. */
-    _revokeServerSession(endpoint: any): Promise<void>;
+    _revokeServerSession(endpoint: any, session: any, checkSession: any): Promise<void>;
     /** One logout POST: its 2xx or 401 status. Any other answer, or none, throws `logout_failed`. */
     _postLogout(endpoint: any, headers: any): Promise<any>;
-    /** True when a refresh credential was still live (and is renewed), false when every one was refused with 401. */
-    _renewForLogout(): Promise<boolean>;
+    _renewForLogout(stored: any, checkSession: any): Promise<any>;
     _logoutError(why: any, status: any): APIError;
     refreshToken(): Promise<any>;
     bootstrapSession(): Promise<boolean>;
     setTenantId(tenantId: any): void;
+    #private;
 }
 import { ConnectionStatus } from '../connection/ConnectionStatus.js';
 import { TokenManager } from './TokenManager.js';
