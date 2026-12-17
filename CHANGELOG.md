@@ -3,6 +3,7 @@
 - feat: `WorkspaceAPI.getPeople(workspaceId)` reads `GET /memory/workspaces/{id}/people` (contract `WorkspacePeople`, smart-memory-docs `docs/features/WEB-MEMBERSHIP-UX-1/workspace-people-contract.json`): the caller's `access_reason`, the teams with access, and each person with their reason, names only. Workspace list and detail answers now also carry `access_reason` (passed through unchanged).
 - types: `types/gen/api/WorkspaceAPI.d.ts` regenerated with `node scripts/build-types.mjs`.
 - test: `tests/unit/api/WorkspaceAPI.test.js` (path encoding, body, refusal passed through).
+- docs (WEB-MGMT-ACCESS-REASONS-1 review 1): `getPeople` answers carry `withheld_people_count`; people and teams the caller may not see have no row.
 
 ## Unreleased - Audit declarations (AUDIT-LOG-FU-CLIENT-1)
 

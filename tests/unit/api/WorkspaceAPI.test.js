@@ -140,7 +140,8 @@ describe('WorkspaceAPI', () => {
       access_reason: { via: 'team', level: 'edit', team_id: 'team_a', team_name: 'Product', others: [] },
       teams: [{ team_id: 'team_a', name: 'Product', permission: 'edit', people_count: 2, team_exists: true }],
       people: [{ user_id: 'u1', display_name: 'Kim', status: 'active', access_reason: null }],
-      people_count: 1
+      people_count: 3,
+      withheld_people_count: 2
     };
     const api = mockBaseAPI();
     api.get.mockResolvedValue(body);
