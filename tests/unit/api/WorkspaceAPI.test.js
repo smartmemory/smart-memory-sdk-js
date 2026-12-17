@@ -132,6 +132,36 @@ describe('WorkspaceAPI', () => {
     await expect(workspaces.getAccess('ws-1')).rejects.toBe(refusal);
   });
 
+  it('reads the people of a workspace with their access reasons', async () => {
+    const body = {
+      workspace_id: 'ws/1',
+      names_visibility: 'everyone_with_access',
+      names_setting: 'default',
+      access_reason: { via: 'team', level: 'edit', team_id: 'team_a', team_name: 'Product', others: [] },
+      teams: [{ team_id: 'team_a', name: 'Product', permission: 'edit', people_count: 2, team_exists: true }],
+      people: [{ user_id: 'u1', display_name: 'Kim', status: 'active', access_reason: null }],
+      people_count: 3,
+      withheld_people_count: 2
+    };
+    const api = mockBaseAPI();
+    api.get.mockResolvedValue(body);
+    const workspaces = new WorkspaceAPI(api);
+
+    const result = await workspaces.getPeople('ws/1');
+
+    expect(api.get).toHaveBeenCalledWith('/memory/workspaces/ws%2F1/people');
+    expect(result).toEqual(body);
+  });
+
+  it('passes a workspace people refusal through unchanged', async () => {
+    const refusal = Object.assign(new Error('not found'), { status: 404 });
+    const api = mockBaseAPI();
+    api.get.mockRejectedValue(refusal);
+    const workspaces = new WorkspaceAPI(api);
+
+    await expect(workspaces.getPeople('ws-1')).rejects.toBe(refusal);
+  });
+
   it('lists workspaces shared with a team', async () => {
     const api = mockBaseAPI();
     const workspaces = new WorkspaceAPI(api);

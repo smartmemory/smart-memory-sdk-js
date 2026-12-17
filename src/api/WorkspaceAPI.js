@@ -111,6 +111,20 @@ export class WorkspaceAPI {
     return this.api.get(`/memory/workspaces/${encodeURIComponent(workspaceId)}/access`);
   }
 
+  /**
+   * Read who can open a workspace and why (WEB-MGMT-ACCESS-REASONS-1, contract `WorkspacePeople` in
+   * smart-memory-docs `docs/features/WEB-MEMBERSHIP-UX-1/workspace-people-contract.json`).
+   * Returns `{ workspace_id, names_visibility, names_setting, access_reason, teams, people, people_count,
+   * withheld_people_count }`. Names only, never emails. `people` and `teams` hold only what the caller may see:
+   * anyone else with access is a number in `withheld_people_count` (part of `people_count`), never a row or an id.
+   * `names_setting: 'unreadable'` means the company setting could not be read and the answer was narrowed to the
+   * caller's own teams. Rejects with 404 for an unknown, hidden, another
+   * organization's or a no-access workspace id (all look the same).
+   */
+  async getPeople(workspaceId) {
+    return this.api.get(`/memory/workspaces/${encodeURIComponent(workspaceId)}/people`);
+  }
+
   async listTeamWorkspaces(teamId) {
     return this.api.get(`/memory/teams/${encodeURIComponent(teamId)}/workspaces`);
   }
