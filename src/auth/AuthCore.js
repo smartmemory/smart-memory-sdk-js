@@ -2,6 +2,7 @@ import { ConnectionStatus } from '../connection/ConnectionStatus.js';
 import { TokenManager } from './TokenManager.js';
 import { RefreshManager } from './RefreshManager.js';
 import { SSOManager } from './SSOManager.js';
+import { APIError } from '../errors/APIError.js';
 import * as diag from '../diagnostics.js';
 
 // `/auth/me` 404 details that mean the identity itself is gone (smart-memory-service
@@ -340,26 +341,90 @@ export class AuthCore {
     }
   }
 
+  /**
+   * Sign out. The server session is revoked first, and local identity is cleared only once the server accepted the
+   * logout or refused every credential this client holds (nothing left to revoke).
+   *
+   * Rejects with an `APIError` (`detail: 'logout_failed'`, `status` 0 for a transport loss) when the server refused
+   * the logout or could not be reached: the session may still be live, so the app must not show "signed out". Call
+   * `logout()` again to retry. `clearLocalAuth({ reason: 'user' })` forgets the session on this device only.
+   *
+   * The endpoint is `endpoints.logout`, by default `/auth/logout` for cookie sessions. A bearer client that names no
+   * endpoint, or `logout: null`, signs out locally only, with a warning.
+   * @returns {Promise<void>}
+   */
   async logout() {
     // API key mode: just clear the key
-    if (this.mode === 'apiKey') {
-      this.clearLocalAuth({ reason: 'user' });
-      return;
-    }
-
-    if (this.endpoints.logout) {
-      try {
-        await diag.guard(() => fetch(`${this.apiBaseUrl}${this.endpoints.logout}`, {
-          ...this.getRequestOptions(),
-          method: 'POST',
-          headers: this.getAuthHeaders()
-        }));
-      } catch (e) {
-        diag.warn('Logout request failed', e);
+    if (this.mode !== 'apiKey') {
+      const configured = this.endpoints.logout;
+      const endpoint = configured === undefined && this.useCookieAuth ? '/auth/logout' : configured;
+      if (endpoint) {
+        await this._revokeServerSession(endpoint);
+      } else {
+        diag.warn('[auth] No logout endpoint configured; signed out locally, the server session was not revoked');
       }
     }
-
     this.clearLocalAuth({ reason: 'user' });
+  }
+
+  /** Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`. */
+  async _revokeServerSession(endpoint) {
+    // 1. With everything this client holds. The service judges a bearer before any cookie.
+    const headers = this.getAuthHeaders();
+    let status = await this._postLogout(endpoint, headers);
+    // 2. A stale bearer hides a live cookie session: ask again with the cookies alone.
+    if (status === 401 && this.useCookieAuth && Object.keys(headers).length > 0) {
+      status = await this._postLogout(endpoint, {});
+    }
+    // 3. An expired access credential can leave a live refresh credential behind: renew once, then revoke.
+    if (status !== 401) return;
+    if (await this._renewForLogout()) {
+      status = await this._postLogout(endpoint, this.getAuthHeaders());
+      if (status === 401) throw this._logoutError('HTTP 401', 401);
+    } else if (this.useCookieAuth) {
+      // Every credential was refused. Another tab may have rotated the cookies meanwhile, so they are tried once more;
+      // a 401 here is the end state: nothing authenticates.
+      await this._postLogout(endpoint, {});
+    }
+  }
+
+  /** One logout POST: its 2xx or 401 status. Any other answer, or none, throws `logout_failed`. */
+  async _postLogout(endpoint, headers) {
+    let response;
+    try {
+      response = await diag.guard(() => (this.config.fetchFn || globalThis.fetch.bind(globalThis))(
+        `${this.apiBaseUrl}${endpoint}`,
+        this.getRequestOptions({ method: 'POST', headers })
+      ));
+    } catch (error) {
+      throw this._logoutError(diag.describe(error), 0);
+    }
+    if (!response.ok && response.status !== 401) throw this._logoutError(`HTTP ${response.status}`, response.status);
+    return response.status;
+  }
+
+  /** True when a refresh credential was still live (and is renewed), false when every one was refused with 401. */
+  async _renewForLogout() {
+    const stored = !!this.tokenManager.getRefreshToken();
+    // The service reads a stored refresh token before the cookie, so a refused one is dropped and the cookie tried alone.
+    const tries = (stored ? 1 : 0) + (this.useCookieAuth ? 1 : 0);
+    for (let i = 0; i < tries; i++) {
+      try {
+        await this.refreshManager.refresh();
+        return true;
+      } catch (error) {
+        // Only a 401 proves the credential dead: a 403 can be a CSRF refusal, anything else is no answer.
+        const status = error?.status ?? 0; // diag-door: sdk-made-only
+        if (status !== 401) throw this._logoutError(diag.describe(error), status);
+        this.tokenManager.setRefreshToken(null);
+      }
+    }
+    return false;
+  }
+
+  _logoutError(why, status) {
+    diag.warn(`[auth] Logout failed (${why}); the session may still be live, local identity kept`);
+    return new APIError(`Logout failed: ${why}`, status, 'logout_failed');
   }
 
   async refreshToken() {

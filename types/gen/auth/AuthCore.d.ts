@@ -66,7 +66,26 @@ export class AuthCore {
      */
     _isSameIdentity(me: any): boolean;
     _probeSession(key: any): Promise<void>;
+    /**
+     * Sign out. The server session is revoked first, and local identity is cleared only once the server accepted the
+     * logout or refused every credential this client holds (nothing left to revoke).
+     *
+     * Rejects with an `APIError` (`detail: 'logout_failed'`, `status` 0 for a transport loss) when the server refused
+     * the logout or could not be reached: the session may still be live, so the app must not show "signed out". Call
+     * `logout()` again to retry. `clearLocalAuth({ reason: 'user' })` forgets the session on this device only.
+     *
+     * The endpoint is `endpoints.logout`, by default `/auth/logout` for cookie sessions. A bearer client that names no
+     * endpoint, or `logout: null`, signs out locally only, with a warning.
+     * @returns {Promise<void>}
+     */
     logout(): Promise<void>;
+    /** Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`. */
+    _revokeServerSession(endpoint: any): Promise<void>;
+    /** One logout POST: its 2xx or 401 status. Any other answer, or none, throws `logout_failed`. */
+    _postLogout(endpoint: any, headers: any): Promise<any>;
+    /** True when a refresh credential was still live (and is renewed), false when every one was refused with 401. */
+    _renewForLogout(): Promise<boolean>;
+    _logoutError(why: any, status: any): APIError;
     refreshToken(): Promise<any>;
     bootstrapSession(): Promise<boolean>;
     setTenantId(tenantId: any): void;
@@ -75,3 +94,4 @@ import { ConnectionStatus } from '../connection/ConnectionStatus.js';
 import { TokenManager } from './TokenManager.js';
 import { RefreshManager } from './RefreshManager.js';
 import { SSOManager } from './SSOManager.js';
+import { APIError } from '../errors/APIError.js';

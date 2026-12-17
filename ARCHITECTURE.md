@@ -279,7 +279,7 @@ class AuthCore {
 |---------|-------------|----------|
 | Login | `login()` calls API | `getLoginUrl()` redirects to web app |
 | Refresh | ✅ Via main API | ✅ Via main API (same code) |
-| Logout | ✅ Same | ✅ Same |
+| Logout | `endpoints.logout` if set, else local only | `/auth/logout` by default; rejects when the server refuses |
 | Config | `endpoints.login` required | `webAppUrl` required |
 
 **Listener Pattern:**
