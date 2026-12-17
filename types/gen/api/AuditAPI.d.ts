@@ -5,19 +5,6 @@
  * @returns {string|null}
  */
 export function auditErrorCode(error: any): string | null;
-/**
- * Audit API: list and export a workspace's audit events (AUDIT-LOG-SDK-1).
- *
- * Routes from AUDIT-LOG-READ-1 (`memory_service/api/routes/audit_log.py`), contract `audit-event-contract.json`
- * `routes`: `GET /memory/audit/events` (a page; Team and Enterprise) and `GET /memory/audit/events/export`
- * (a streamed file; Enterprise). Workspace and tenant admins only.
- *
- * The workspace is the one the caller names: it rides on that one call as `X-Workspace-Id` and the client's current
- * workspace is not changed or added to. Errors throw `APIError`, never an empty answer: 402
- * `audit_log_plan_required` / `audit_export_enterprise_only` (the detail carries `upgrade_url`), 403
- * `audit_log_admin_only`, 404 `workspace_not_found`, 422 `audit_query_invalid`. `client.audit.errorCode(error)`
- * reads the contract code.
- */
 export const EXPORT_FORMATS: string[];
 export class AuditAPI {
     constructor(baseAPI: any);

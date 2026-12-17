@@ -1,3 +1,7 @@
+## Unreleased - Audit declarations (AUDIT-LOG-FU-CLIENT-1)
+
+- types: `types/gen/api/AuditAPI.d.ts` regenerated with `node scripts/build-types.mjs` (the same run also refreshes `abort.d.ts` and `sse.d.ts`, stale on main since the abort-reason fix); `tests/types/consumer.ts` now compiles `client.audit.listEvents` / `errorCode` and fails on a misspelled option.
+
 ## Unreleased - A failed save says whether an earlier attempt may be stored (BUG-WEB-SAVE-OUTCOME-IGNORES-EARLIER-UNCERTAIN-ATTEMPT-1)
 
 - An error thrown by a save that gave up now carries `attemptStatuses` (what each attempt saw, 0 = transport loss) and `earlierAttemptMayHaveStored` (true when an earlier attempt got no answer, a timeout or a 5xx). Before, only the last error survived, so transport loss followed by 429s read as a plain refusal. The scoped 409 and stage-chain mappings keep both fields.

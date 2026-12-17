@@ -88,3 +88,10 @@ export const restoredAsk: AskResult = olderSavedAsk;
 // IMPORT-CARRY-LOOSENED-SETTINGS-1: a TS caller can pass carryLoosenedSettings to importOkf, and may omit it.
 export const importWithCarry = (a: Uint8Array) => client.importOkf(a, { carryLoosenedSettings: true });
 export const importWithoutCarry = (a: Uint8Array) => client.importOkf(a);
+
+// AUDIT-LOG-FU-CLIENT-1: the public audit API is declared (N3), and a misspelled option is reported (N4).
+const auditPage: Promise<{ events: object[]; next_cursor: string | null }> = client.audit.listEvents('ws', { kinds: ['memory.create'], limit: 5 });
+const auditCode: string | null = client.audit.errorCode(new APIError('x', 402));
+// @ts-expect-error misspelled option
+void client.audit.listEvents('ws', { limitt: 5 });
+void auditPage; void auditCode;

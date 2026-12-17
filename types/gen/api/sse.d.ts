@@ -6,9 +6,10 @@
  * absent), `data:` lines are joined with newlines and parsed as JSON, comment lines (`:`) are skipped.
  *
  * @param {Response} response - An open response whose body is a `ReadableStream`.
+ * @param {AbortSignal} [signal] - Caller cancellation signal.
  * @returns {AsyncGenerator<{event: string, data: any}>}
  */
-export function readEvents(response: Response): AsyncGenerator<{
+export function readEvents(response: Response, signal?: AbortSignal): AsyncGenerator<{
     event: string;
     data: any;
 }>;

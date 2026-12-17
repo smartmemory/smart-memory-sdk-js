@@ -13,5 +13,7 @@ export function abortError(signal: any): any;
 export function isCallerReason(error: any, signal: any): boolean;
 /** Throw the abort error when `signal` is already aborted. */
 export function throwIfAborted(signal: any): void;
+/** Preserve the caller's reason if the transport rejects a pending stream read after cancellation. */
+export function readStreamChunk(reader: any, signal: any): Promise<any>;
 /** `setTimeout` as a promise that stops at once when `signal` aborts (the timer is cleared, nothing keeps the process alive). */
 export function sleepUnlessAborted(ms: any, signal: any): Promise<any>;
