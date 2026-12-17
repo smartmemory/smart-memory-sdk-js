@@ -125,8 +125,10 @@ export class WorkspaceAPI {
     }>;
     /**
      * The workspace's layered settings record (WS-MGMT-16, contract `modules.settings`). Resolves to
-     * `{ scope, scope_id, version, stated, effective, source, read_only }`: per knob, `stated` is this workspace's
-     * override (`null` = inherit), `effective` the value in force and `source` `workspace`, `tenant` or `default`.
+     * `{ scope, scope_id, version, stated, effective, source, inherited, read_only }`: per knob, `stated` is this
+     * workspace's override (`null` = inherit), `effective` the value in force, `source` `workspace`, `tenant` or
+     * `default`, and `inherited` the value with nothing stated here, which is where a reset lands
+     * (WEB-MGMT-COMPANY-DEFAULTS-1).
      * Rejects with 403 (neutral `forbidden`) or 503 (store unavailable).
      */
     getWorkspaceSettings(workspaceId: any): Promise<any>;
@@ -136,8 +138,19 @@ export class WorkspaceAPI {
      * (`settings_loosen_refused`, `forbidden`), 409 or 503.
      */
     updateWorkspaceSettings(workspaceId: any, patch: any, options?: {}): Promise<any>;
-    /** The caller tenant's settings defaults (tenant admin). Same record shape as `getWorkspaceSettings`. */
+    /**
+     * The caller tenant's settings defaults. Same record shape as `getWorkspaceSettings`, without `inherited`. A company
+     * admin can change them (`read_only.editable: true`); a member's own signed-in session reads them read only, with the
+     * company-only knobs left out (WEB-MGMT-COMPANY-DEFAULTS-1).
+     */
     getTenantSettings(): Promise<any>;
+    /**
+     * Before removing someone: per current member, how many private workspaces would pass to the company admins
+     * (`GET /memory/tenant/private-workspace-handover`, signed-in company admin, names only). Resolves to
+     * `{ people: [{ user_id, display_name, private_workspaces }], total }`. Rejects with 403 or 503
+     * `private_handover_count_unavailable` (WEB-MGMT-COMPANY-DEFAULTS-1).
+     */
+    getPrivateWorkspaceHandover(): Promise<any>;
     /** Merge-patch the tenant defaults (tenant admin); same `patch` and `ifMatch` rules as `updateWorkspaceSettings`. */
     updateTenantSettings(patch: any, options?: {}): Promise<any>;
     /**

@@ -1,3 +1,10 @@
+## Unreleased - Company defaults for members, inherited, private workspace handover count (WEB-MGMT-COMPANY-DEFAULTS-1)
+
+- feat: `WorkspaceAPI.getPrivateWorkspaceHandover()` reads `GET /memory/tenant/private-workspace-handover` (signed-in company admin, names only): `{ people: [{ user_id, display_name, private_workspaces }], total }`, how many private workspaces pass to the company admins if a person is removed. Rejects with 403 or 503 `private_handover_count_unavailable`.
+- docs: `getWorkspaceSettings` answers carry `inherited` (the value a reset lands on); `getTenantSettings` answers a member read only (`read_only.editable: false`, company-only knobs left out). Contract: smart-memory-docs `docs/features/WS-MGMT-1/workspace-lifecycle-contract.json`.
+- types: `types/gen/api/WorkspaceAPI.d.ts` regenerated with `node scripts/build-types.mjs`.
+- test: `tests/unit/api/WorkspaceSettings.test.js` (route of the new read).
+
 ## Unreleased - Who can open a workspace, and why (WEB-MGMT-ACCESS-REASONS-1)
 
 - feat: `WorkspaceAPI.getPeople(workspaceId)` reads `GET /memory/workspaces/{id}/people` (contract `WorkspacePeople`, smart-memory-docs `docs/features/WEB-MEMBERSHIP-UX-1/workspace-people-contract.json`): the caller's `access_reason`, the teams with access, and each person with their reason, names only. Workspace list and detail answers now also carry `access_reason` (passed through unchanged).
