@@ -145,6 +145,10 @@ declare module './gen/errors/APIError.js' {
   interface APIError {
     /** Set on a failed save: reuse it for an explicit retry. */
     idempotencyKey?: string;
+    /** Set on a failed save: what each attempt saw, 0 = transport loss, else the HTTP status. */
+    attemptStatuses?: number[];
+    /** Set on a failed save: an earlier attempt got no answer, a timeout or a 5xx, so it may be stored. */
+    earlierAttemptMayHaveStored?: boolean;
     /** Seconds-form `Retry-After` of a 429 or 503, in milliseconds. */
     retryAfterMs?: number;
   }

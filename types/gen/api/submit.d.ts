@@ -21,7 +21,9 @@ export function snapshotRequest<T>(body: T): T;
  * transport loss and 408/429/500/502/503/504, after full jitter within 0-200/0-400/0-800 ms, honoring
  * `Retry-After` (`error.retryAfterMs`) as a minimum on 429/503. When that minimum cannot fit the
  * caller's `deadlineMs`, or attempts run out, the last error is thrown with `idempotencyKey`
- * attached so a later explicit retry reuses the same key. An abort of `signal` ends a pending backoff wait at once and
+ * attached so a later explicit retry reuses the same key. Every thrown SDK error also carries
+ * `attemptStatuses` (0 = transport loss) and `earlierAttemptMayHaveStored`: true when an earlier
+ * attempt got no answer, a timeout or a 5xx, so a final refusal cannot prove the note was not stored. An abort of `signal` ends a pending backoff wait at once and
  * rejects with the signal's own reason (carrying the key too, since an earlier attempt may have been stored). 400/401/403/404/409/422 and a
  * typed `retry_key_expired` are never retried.
  *
@@ -36,6 +38,13 @@ export function submitWithRetry(send: () => Promise<any>, options?: {
     random?: () => number;
     now?: () => number;
 }): Promise<any>;
+/**
+ * True when an attempt's answer does not rule out that the server stored it: no answer, a timeout or a 5xx.
+ * A 429 is the only retryable status that is a refusal before the save runs.
+ */
+export function mayHaveStored(status: any): boolean;
+/** Copy the attempt history from the error `submitWithRetry` threw onto an error mapped from it. */
+export function copyAttempts(from: any, to: any): any;
 /** Bind a logical submission to its auth scope, while permitting same-session token refresh. */
 export function submissionOptions(api: any): {
     __submitScopeGuard: () => void;
