@@ -61,6 +61,15 @@ export class WorkspaceAPI {
      * workspace id.
      */
     getAccess(workspaceId: any): Promise<any>;
+    /**
+     * Read who can open a workspace and why (WEB-MGMT-ACCESS-REASONS-1, contract `WorkspacePeople` in
+     * smart-memory-docs `docs/features/WEB-MEMBERSHIP-UX-1/workspace-people-contract.json`).
+     * Returns `{ workspace_id, names_visibility, names_setting, access_reason, teams, people, people_count }`.
+     * Names only, never emails; `names_setting: 'unreadable'` means the company setting could not be read and
+     * names were narrowed to the caller's own teams. Rejects with 404 for an unknown, hidden, another
+     * organization's or a no-access workspace id (all look the same).
+     */
+    getPeople(workspaceId: any): Promise<any>;
     listTeamWorkspaces(teamId: any): Promise<any>;
     /**
      * Read the workspace's supersession policy (`review.supersession` on the workspace settings route, WS-MGMT-16).

@@ -1,3 +1,9 @@
+## Unreleased - Who can open a workspace, and why (WEB-MGMT-ACCESS-REASONS-1)
+
+- feat: `WorkspaceAPI.getPeople(workspaceId)` reads `GET /memory/workspaces/{id}/people` (contract `WorkspacePeople`, smart-memory-docs `docs/features/WEB-MEMBERSHIP-UX-1/workspace-people-contract.json`): the caller's `access_reason`, the teams with access, and each person with their reason, names only. Workspace list and detail answers now also carry `access_reason` (passed through unchanged).
+- types: `types/gen/api/WorkspaceAPI.d.ts` regenerated with `node scripts/build-types.mjs`.
+- test: `tests/unit/api/WorkspaceAPI.test.js` (path encoding, body, refusal passed through).
+
 ## Unreleased - Audit declarations (AUDIT-LOG-FU-CLIENT-1)
 
 - types: `types/gen/api/AuditAPI.d.ts` regenerated with `node scripts/build-types.mjs` (the same run also refreshes `abort.d.ts` and `sse.d.ts`, stale on main since the abort-reason fix); `tests/types/consumer.ts` now compiles `client.audit.listEvents` / `errorCode` and fails on a misspelled option.
