@@ -42,7 +42,8 @@ export { LockAPI } from './api/LockAPI.js';
 export { SequenceAPI } from './api/SequenceAPI.js';
 
 // Errors
-export { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError } from './errors/APIError.js';
+export { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError, ReviewSettingUnavailableError } from './errors/APIError.js';
+export { isHeldForReview } from './api/heldForReview.js';
 export { SubmitScopeChangedError, UnsupportedReceiptError, AdmissionConflictError, StageChainError, STAGE_CHAIN_CODES } from './errors/ReceiptErrors.js';
 
 // 2.0 save receipt, await and retry identity (REL-CALLERS-JSSDK-1)

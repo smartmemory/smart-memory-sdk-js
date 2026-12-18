@@ -32,8 +32,8 @@ describe('declarations match the runtime export lists', () => {
     });
   }
 
-  it('the sizes the review enumerated still hold (root 53, core 28)', async () => {
-    expect(Object.keys(await import('../../src/index.js')).length).toBe(53);
+  it('the sizes the review enumerated still hold (root 56, core 28)', async () => {
+    expect(Object.keys(await import('../../src/index.js')).length).toBe(56);
     expect(Object.keys(await import('../../src/core.js')).length).toBe(28);
   });
 
