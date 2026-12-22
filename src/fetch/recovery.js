@@ -19,7 +19,7 @@ function untilAborted(work, signal) {
 }
 
 /**
- * The person or session a request was made for is gone. Still an `AbortError`, as for a changed workspace, but with a
+ * The person or tenant a request was made for is no longer the one signed in. Still an `AbortError`, as for a changed workspace, but with a
  * fixed `detail` and a message a page can show, because pages often hide a plain `AbortError`.
  */
 function accountChangedError() {
@@ -46,13 +46,15 @@ export async function fetchWithRecovery(auth, send, { source, signal, retry = tr
     checkSender();
     if (workspace() !== initialWorkspace) throw new DOMException('Workspace changed during request', 'AbortError');
   };
-  // The connection notices belong to whoever is signed in: a late answer of an earlier person says nothing there.
+  // The connection notices belong to whoever is signed in: only an answer to provably the same person says anything
+  // there. `unknown` is not proof, so it neither sets nor clears one.
   const report = reason => {
-    if (compareIdentity(auth, sender) !== 'changed') auth.connection?.report(source, reason);
+    if (compareIdentity(auth, sender) === 'same') auth.connection?.report(source, reason);
   };
   // Under its own key, so it can always be withdrawn without touching a notice of another request.
   const refreshing = Symbol('refreshing');
   let refreshReported = false;
+  let renewing = false;
   // The one transport boundary: a transport throw leaves as the caller's abort reason or a fresh SDK error.
   const call = retry => diag.guard(() => send(retry), signal);
   try {
@@ -65,13 +67,9 @@ export async function fetchWithRecovery(auth, send, { source, signal, retry = tr
       auth.connection?.report(refreshing, 'Refreshing session');
       // Another concurrent request may already have renewed this credential.
       if (new Headers(auth.getAuthHeaders()).get('Authorization') === initialToken) {
-        try {
-          await untilAborted(auth.refreshToken(), signal);
-        } catch (error) {
-          // A refresh overtaken by another sign-in stops with a bare AbortError: say what happened instead.
-          if (!isCallerReason(error, signal) && error?.name === 'AbortError') checkScope();
-          throw error; // diag-door: sdk-made-or-caller-reason
-        }
+        renewing = true;
+        await untilAborted(auth.refreshToken(), signal);
+        renewing = false;
       }
       if (signal?.aborted) throw abortError(signal);
       checkScope(); // directly before the second send: nothing may be awaited between these two lines
@@ -95,7 +93,11 @@ export async function fetchWithRecovery(auth, send, { source, signal, retry = tr
       report(null);
       throw error; // diag-door: sdk-made-or-caller-reason
     }
-    if (error?.name === 'AbortError') report(null);
+    if (error?.name === 'AbortError') {
+      report(null);
+      // A refresh overtaken by another sign-in stops with a bare AbortError: say what happened instead.
+      if (renewing) checkScope();
+    }
     if (error?.name !== 'AbortError' && error?.recoverable !== false) {
       const summary = diag.describe(error);
       diag.warn('[session] Connection interrupted', error);

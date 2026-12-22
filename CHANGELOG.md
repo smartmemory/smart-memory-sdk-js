@@ -11,12 +11,15 @@
 
 ## Unreleased - A request is never sent again for another person (BUG-SDK-RESEND-OTHER-USER-1)
 
-- fix(security): after a 401 the SDK sends a request again only when the same person, in the same tenant and the same session, is still signed in. Before, only the workspace was compared, so a request of one person could go out again with the sign-in of another person of that workspace. Such a request now ends as an `AbortError`, as it already did for a changed workspace, with the fixed `detail: 'account_changed'` and the message "Signed out or signed in as someone else, nothing was sent again", so a page can tell it from a cancelled request and show it. Covers `createAuthFetch`, the interceptor and `BaseAPI` (`request`, `getConditional`, `requestBinary`).
+- fix(security): after a 401 the SDK sends a request again only when the same person in the same tenant is still signed in. Before, only the workspace was compared, so a request of one person could go out again with the sign-in of another person of that workspace. Such a request now ends as an `AbortError`, as it already did for a changed workspace, with the fixed `detail: 'account_changed'` and the message "Signed out or signed in as someone else, nothing was sent again", so a page can tell it from a cancelled request and show it. Covers `createAuthFetch`, the interceptor and `BaseAPI` (`request`, `getConditional`, `requestBinary`).
 - A renewal by the SDK is not another person. A token the app puts in itself counts as the same person only when it names the same user and tenant (`sub`, `tenant_id`). An unreadable one ends the pending request.
-- fix: a late answer of an earlier person no longer checks, clears or marks the session of the person signed in now. "Refreshing session" is reported under its own key and withdrawn when the request ends.
-- fix: a save or stage retry also stops (`SubmitScopeChangedError`) when another person's token is in place before the page shows that person. A progress stream does not reconnect for another person: it ends through `onError`.
+- fix: a late answer of an earlier person no longer checks, clears or marks the session of the person signed in now, and it sets or clears a connection notice only when it is known to be the same person. "Refreshing session" is reported under its own key and withdrawn when the request ends.
+- fix: a save or stage retry also stops (`SubmitScopeChangedError`) when another person's token is in place before the page shows that person. A progress stream belongs to the person who opened it: once that is not provably the person signed in now it does not reconnect, delivers nothing more, leaves the current session alone and ends through `onError`.
+- fix: the React recovery layer (`@smartmemory/sdk-js/react/recovery`) no longer counts `account_changed` as a dropped connection, so an uncaught one is not hidden.
+- fix: a stream read that breaks without a cancellation rejects with an SDK error instead of the raw error of the transport.
+- Known limits: the same person signing in again in the same tenant counts as the same person. Receipt polling (`awaitReceipt`) sends a separate request per poll under the current sign-in, so it is not bound to who started it.
 - types: `types/gen` regenerated. No change of the public API.
-- test: `tests/unit/fetch/resendOtherUser.test.js`; the FormData replay in `tests/unit/api/BaseAPI.test.js` now renews through the real refresh.
+- test: `tests/unit/fetch/resendOtherUser.test.js`; the FormData replay in `tests/unit/api/BaseAPI.test.js` now renews through the real refresh, as does the second-401 case in `tests/progress.test.ts`. The diagnostics census is green again with its allowlist unchanged.
 
 ## Unreleased - The result type of an edit follows `expectedRevision` (BUG-SDK-JS-UPDATE-RECEIPT-TYPE-1)
 

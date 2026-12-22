@@ -195,6 +195,15 @@ describe('the session of the person who is signed in now', () => {
     await expect(callers.request()).rejects.toMatchObject(STOPPED);
     expect(auth.connection.snapshot).toEqual({ status: 'reconnecting', reason: 'HTTP 503' });
   });
+  it.each([401, 200, 503])('keeps its connection notice when nothing proves it is the same person: late %s', async status => {
+    transport.mockImplementationOnce(async () => {
+      auth.currentToken = 'names-nobody';
+      auth.connection.report(URL_JOB, 'notice of the current session');
+      return answer(status);
+    });
+    await callers.request().catch(() => {});
+    expect(auth.connection.snapshot).toEqual({ status: 'reconnecting', reason: 'notice of the current session' });
+  });
   it('gets no "Refreshing session" notice left behind by the first person', async () => {
     transport.mockImplementation(async url => {
       if (!isRefresh([url])) return answer(401);
@@ -265,6 +274,99 @@ describe('the other places that send twice', () => {
   });
 });
 
+describe.each([
+  ['another person', () => signIn('person-b', { signOut: false })],
+  ['nobody provably the same', () => { auth.currentToken = 'names-nobody'; }],
+])('a progress stream when the sign-in now is %s', (_case, change) => {
+  const FRAME = `data: ${JSON.stringify({ run_id: 'run', seq: 1, kind: 'stage', status: 'ok', payload: {} })}\n\n`;
+  let fetchFn, seen, stream;
+  const settle = ms => vi.advanceTimersByTimeAsync(ms);
+  /** Each entry answers one connection; a promise keeps that connection open until the test resolves it. */
+  function follow(...replies) {
+    fetchFn = vi.fn(async () => replies[fetchFn.mock.calls.length - 1]);
+    seen = { onEvent: vi.fn(), onError: vi.fn(), onReconnect: vi.fn(), onComplete: vi.fn() };
+    stream = subscribeProgress({ auth, baseUrl: BASE, runId: 'run', fetchFn, ...seen });
+  }
+  const held = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return Object.assign(promise, { resolve }); };
+  const ended = connects => {
+    expect(fetchFn).toHaveBeenCalledTimes(connects);
+    expect(seen.onError).toHaveBeenCalledOnce();
+    expect(seen.onError.mock.calls[0][0].message).toBe('Progress account changed; create a new subscription');
+    expect(auth.connection.snapshot).toEqual({ status: 'connected', reason: null });
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { stream.close(); vi.useRealTimers(); });
+
+  it('does not reconnect', async () => {
+    follow(new Response('down', { status: 503 }));
+    await settle(0);
+    change();
+    await settle(60000);
+    ended(1);
+  });
+  it('a late 401 neither refreshes nor checks the current session', async () => {
+    const reply = held();
+    follow(reply);
+    change();
+    const token = auth.currentToken;
+    reply.resolve(answer(401));
+    await settle(60000);
+    ended(1);
+    expect(transport).not.toHaveBeenCalled();
+    expect(auth.currentToken).toBe(token);
+  });
+  it('a late second 401 does not check or clear the current session', async () => {
+    const reply = held();
+    follow(answer(401), reply);
+    transport.mockResolvedValueOnce(answer(200, { access_token: jwt('person-a') }));
+    await settle(0);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    const clear = vi.spyOn(auth, 'clearIfSessionLost').mockResolvedValue();
+    change();
+    reply.resolve(answer(401));
+    await settle(60000);
+    ended(2);
+    expect(clear).not.toHaveBeenCalled();
+    expect(transport).toHaveBeenCalledOnce();
+  });
+  it('a late connection failure is not reported on the current session', async () => {
+    const reply = held();
+    const reasons = [];
+    follow(reply);
+    change();
+    const off = auth.connection.subscribe(({ reason }) => reasons.push(reason));
+    reply.resolve(answer(503));
+    await settle(60000);
+    off();
+    ended(1);
+    expect(reasons.filter(Boolean)).toEqual([]);
+    expect(seen.onReconnect).not.toHaveBeenCalled();
+  });
+  it('an open stream delivers nothing more', async () => {
+    let body;
+    follow(new Response(new ReadableStream({ start(controller) { body = controller; } }), { headers: { 'content-type': 'text/event-stream' } }));
+    await settle(0);
+    body.enqueue(new TextEncoder().encode(FRAME));
+    await settle(0);
+    expect(seen.onEvent).toHaveBeenCalledOnce();
+    change();
+    body.enqueue(new TextEncoder().encode(FRAME));
+    await settle(60000);
+    expect(seen.onEvent).toHaveBeenCalledOnce();
+    ended(1);
+  });
+});
+
+it('a progress stream whose own refresh is refused still ends with that reason', async () => {
+  const onError = vi.fn();
+  transport.mockImplementation(async () => answer(401)); // refresh and /auth/me: this person is signed out
+  subscribeProgress({ auth, baseUrl: BASE, runId: 'run', fetchFn: async () => answer(401), onEvent: vi.fn(), onError });
+  await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+  expect(onError).toHaveBeenCalledOnce();
+  expect(onError.mock.calls[0][0].name).toBe('SessionRefreshError');
+  expect(auth.connection.snapshot.status).toBe('signed_out');
+});
+
 describe('two people of one workspace, signed in and out through the real AuthCore and TokenManager', () => {
   let cookie, jobs, held;
   const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
@@ -329,6 +431,14 @@ describe('two people of one workspace, signed in and out through the real AuthCo
     expect(await ended).toMatchObject(STOPPED);
     expect(jobs).toEqual(['person-a']);
     expect([auth.currentToken, auth.currentUser.id, auth.connection.snapshot.status]).toEqual([null, 'person-b', 'connected']);
+  });
+  // The refresh itself still installs the other tab's person here: BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1.
+  it.each(Object.entries(callers))("%s: nor when the refresh brings the person of another tab", async (_name, send) => {
+    cookie = 'person-b'; // another tab signed in; this page still shows the first person
+    held.job.resolve(answer(401));
+    const ended = await send().then(() => 'sent', error => error);
+    expect(jobs).toEqual(['person-a']);
+    expect(ended).toMatchObject({ name: 'AbortError' });
   });
   it('the first person alone is renewed and sent again once', async () => {
     held.job.resolve(answer(401));

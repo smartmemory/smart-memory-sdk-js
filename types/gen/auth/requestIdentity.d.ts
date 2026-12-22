@@ -11,7 +11,7 @@ export function captureIdentity(auth: any): {
     line: any;
 };
 /**
- * Compare the person, tenant and session with those of `before`.
+ * Compare the person and tenant with those of `before`; a local sign-out in between counts as a change.
  * `unknown`: nothing proves that it is the same person (for example an unreadable token put in by the app).
  * @returns {'same' | 'changed' | 'unknown'}
  */
