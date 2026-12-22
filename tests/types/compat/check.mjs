@@ -16,8 +16,9 @@ export const COMPILER_OPTIONS = {
   skipLibCheck: false, types: [],
 };
 
-/** Compile `consumers` (file names in this folder) against `packageDir`. Returns formatted diagnostics. */
-export function check(packageDir, consumers) {
+/** Compile `consumers` (file names in this folder) against `packageDir`. Returns formatted diagnostics.
+ * `extraOptions` adds compiler options on top of COMPILER_OPTIONS (the exactOptionalPropertyTypes legs). */
+export function check(packageDir, consumers, extraOptions = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-compat-'));
   try {
     const pkg = path.join(root, 'node_modules', '@smartmemory', 'sdk-js');
@@ -33,7 +34,7 @@ export function check(packageDir, consumers) {
       return to;
     });
     const { options, errors } = ts.convertCompilerOptionsFromJson(
-      { ...COMPILER_OPTIONS, lib: ['ES2022', 'DOM'] }, root);
+      { ...COMPILER_OPTIONS, ...extraOptions, lib: ['ES2022', 'DOM'] }, root);
     if (errors.length) throw new Error(ts.formatDiagnostics(errors, host(root)));
     const program = ts.createProgram(files, options);
     const diags = ts.getPreEmitDiagnostics(program);

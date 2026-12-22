@@ -108,6 +108,18 @@ export interface MemoryCreateParams extends RequestSignalOptions {
   idempotencyKey?: string;
 }
 
+/** What `MemoryAPI.update` changes. `properties`, when given, takes precedence over `content` and `metadata`. */
+export interface MemoryUpdateFields {
+  /** Replaces the content. */
+  content?: string | undefined;
+  /** Deep-merged with the existing metadata. */
+  metadata?: Object | undefined;
+  /** Direct node-property dict. */
+  properties?: Object | undefined;
+  /** `merge` (default) overlays new properties; `replace` replaces all, keeping memory_type and node_category. */
+  write_mode?: 'merge' | 'replace' | undefined;
+}
+
 /** The `MemoryAPI.update` answer when the edit waits for review (202). The note is unchanged until a person approves it. */
 export interface HeldForReviewResult {
   status: 'held_for_review';

@@ -62,7 +62,8 @@ export function narrowed(baseDir, candDir) {
       for (const [kind, get] of [['', (t) => t.getCallSignatures()], ['.new', (t) => t.getConstructSignatures()]]) {
         const bs = get(bt);
         const cs = get(ct);
-        if (bs.length === 1 && cs.length === 1) compareSignature(`${key}${kind}`, bs[0], cs[0], at);
+        // A candidate that became overloaded is compared on its last, widest signature.
+        if (bs.length === 1 && cs.length) compareSignature(`${key}${kind}`, bs[0], cs.at(-1), at);
       }
     };
     const compareMembers = (prefix, bType, cType, at, depth) => {

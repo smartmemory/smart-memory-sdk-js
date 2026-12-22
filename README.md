@@ -220,7 +220,16 @@ Default `client.memories.search(query)` returns the flat list — no breaking ch
 const receipt = await client.memories.create({ content: 'text', memoryType: 'semantic' });
 const done = await client.memories.awaitReceipt(receipt, { timeoutMs: 30000 }); // done.client_timed_out === true if still pending
 client.memories.get(id);
-client.memories.update(id, { content: 'updated' }, { expectedRevision: receipt.revision }); // 409 -> AdmissionConflictError
+// Edit. The answer is the service body, or a held answer when the workspace reviews note edits (the note is unchanged).
+const result = await client.memories.update(id, { content: 'updated' });
+if (isHeldForReview(result)) console.log('waiting for approval', result.review_id); // import { isHeldForReview }
+// With expectedRevision the answer is a save receipt, and a stale revision rejects with AdmissionConflictError (409).
+// The hosted service does not support expectedRevision yet and answers 422 expected_revision_unsupported.
+// A receipt from the older save path has no revision, so check it before passing it.
+const { revision } = receipt;
+if (typeof revision === 'string' || typeof revision === 'number') {
+  const edited = await client.memories.update(id, { content: 'updated' }, { expectedRevision: revision });
+}
 client.memories.delete(id);
 client.memories.list({ limit: 50, offset: 0, type: 'semantic' });
 client.memories.search('query', { topK: 5, enableHybrid: true });
