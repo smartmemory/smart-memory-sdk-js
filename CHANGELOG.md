@@ -1,3 +1,9 @@
+## Unreleased - Installing a pack can bring the packs it builds on (PACKS-BUILDS-ON-1)
+
+- feat: `OntologyAPI.installPack(pack, { bundle, expectedPlan })`. Both are sent only when given.
+- types: `types/gen/api/OntologyAPI.d.ts` regenerated with `node scripts/build-types.mjs`.
+- test: `tests/ontology-packs.test.js`.
+
 ## Unreleased - Company defaults for members, inherited, private workspace handover count (WEB-MGMT-COMPANY-DEFAULTS-1)
 
 - feat: `WorkspaceAPI.getPrivateWorkspaceHandover()` reads `GET /memory/tenant/private-workspace-handover` (signed-in company admin, names only): `{ people: [{ user_id, display_name, private_workspaces }], total }`, how many private workspaces pass to the company admins if a person is removed. Rejects with 403 or 503 `private_handover_count_unavailable`.
