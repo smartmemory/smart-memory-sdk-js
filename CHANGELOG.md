@@ -1,3 +1,10 @@
+## Unreleased - The result type of an edit follows `expectedRevision` (BUG-SDK-JS-UPDATE-RECEIPT-TYPE-1)
+
+- fix(types): `MemoryAPI.update` with `expectedRevision` is typed as resolving to a `SaveReceipt` again, so `const receipt: SaveReceipt = await ...` compiles. Without it the type is the service body or `HeldForReviewResult`, as before. When the option is only known at run time, the type is the union of both. No runtime change.
+- types: new hand-written `MemoryUpdateFields` in `types/wire.d.ts`, `types/gen` regenerated. `expectedRevision: null` now type-checks (the runtime already treated it as absent).
+- test: typed cases in `tests/types/consumer.ts`. The upgrade checkers in `tests/types/compat/` read an overloaded method by its last signature.
+- docs: the README edit example shows both forms.
+
 ## Unreleased - Edits that wait for review are recognisable (WS-NOTE-EDIT-REVIEW-SDK-1)
 
 - feat: `MemoryAPI.update` still resolves to the service body as is. When the workspace holds note edits for review (`review.note_edits=review`) and the edit changes the content or memory type, that body is the 202 `{ status: 'held_for_review', review_id, item_id }` and the note is unchanged until a person approves it. New `isHeldForReview(result)` (root export) tests for it (true only with string `item_id` and `review_id`, so a held decision change is false); with the setting unset every answer is unchanged.

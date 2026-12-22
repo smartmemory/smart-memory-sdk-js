@@ -202,7 +202,43 @@ export class MemoryAPI {
   }
 
   /**
-   * Update a memory item (CORE-CRUD-UPDATE-1 contract).
+   * Update a memory item, admitted edit: `expectedRevision` is sent as `expected_revision` (G131 edit precondition).
+   * Resolves to a save receipt, is retried like a save under one `idempotency_key`, and a stale revision rejects with
+   * `AdmissionConflictError` (`code: 'revision_conflict'`, `currentRevision`), never retried. It is never held for
+   * review: a service without the precondition (the hosted service today) refuses the request with a 422
+   * `expected_revision_unsupported` before looking at it.
+   *
+   * @overload
+   * @param {string} id - Memory item ID
+   * @param {import('../../types/wire.js').MemoryUpdateFields} updates - Update fields
+   * @param {{expectedRevision: string|number, idempotencyKey?: string}} options
+   * @returns {Promise<import('./receipt.js').SaveReceipt>}
+   */
+  /**
+   * Update a memory item without `expectedRevision`: resolves to the service body as is. When the workspace holds note
+   * edits for review (`review.note_edits=review`) and the edit changes the content or memory type, that body is
+   * `{status: 'held_for_review', review_id, item_id}` and the note is unchanged: test it with {@link isHeldForReview}.
+   * A 503 `review_setting_unavailable` rejects with `ReviewSettingUnavailableError`.
+   *
+   * @overload
+   * @param {string} id - Memory item ID
+   * @param {import('../../types/wire.js').MemoryUpdateFields} updates - Update fields
+   * @param {{expectedRevision?: null, idempotencyKey?: string}} [options]
+   * @returns {Promise<Record<string, any> | import('../../types/wire.js').HeldForReviewResult>}
+   */
+  /**
+   * Update a memory item when it is only known at run time whether there is an `expectedRevision`: resolves to either
+   * result above (`instanceof SaveReceipt` tells them apart).
+   *
+   * @overload
+   * @param {string} id - Memory item ID
+   * @param {import('../../types/wire.js').MemoryUpdateFields} updates - Update fields
+   * @param {{expectedRevision?: string|number|null, idempotencyKey?: string}} [options]
+   * @returns {Promise<import('./receipt.js').SaveReceipt | Record<string, any> | import('../../types/wire.js').HeldForReviewResult>}
+   */
+  /**
+   * Implementation of the overloads above (CORE-CRUD-UPDATE-1 contract). The widest one stays last: it is the one
+   * `Parameters` and `ReturnType` see.
    *
    * @param {string} id - Memory item ID
    * @param {Object} updates - Update fields
@@ -214,15 +250,15 @@ export class MemoryAPI {
    *   'merge' (default) overlays new properties; 'replace' replaces all
    *   (preserving memory_type and node_category).
    * @param {Object} [options]
-   * @param {string|number} [options.expectedRevision] - G131 edit precondition, sent as
+   * @param {string|number|null} [options.expectedRevision] - G131 edit precondition, sent as
    *   `expected_revision`. With it the call is an admitted edit: it resolves to a save receipt, is
    *   retried like a save under one `idempotency_key`, and a stale revision rejects with
    *   `AdmissionConflictError` (`code: 'revision_conflict'`, `currentRevision`), never retried.
    *   Without it the request is the legacy PATCH and resolves to the raw response.
    * @param {string} [options.idempotencyKey] - Reuse a persisted key (only used with `expectedRevision`).
-   * @returns {Promise<Record<string, any> | import('../../types/wire.js').HeldForReviewResult>} The service body as is. When the
+   * @returns {Promise<any>} A save receipt with `expectedRevision`, else the service body as is. When the
    *   workspace holds note edits for review (`review.note_edits=review`) and the edit changes the content or memory
-   *   type, the body is `{status: 'held_for_review', review_id, item_id}` and the note is unchanged: test it with
+   *   type, that body is `{status: 'held_for_review', review_id, item_id}` and the note is unchanged: test it with
    *   {@link isHeldForReview}. A 503 `review_setting_unavailable` rejects with `ReviewSettingUnavailableError`.
    */
   async update(id, updates, { expectedRevision, idempotencyKey } = {}) {
