@@ -5,7 +5,7 @@
 - fix: a late answer of an earlier person no longer checks, clears or marks the session of the person signed in now. "Refreshing session" is reported under its own key and withdrawn when the request ends.
 - fix: a save or stage retry also stops (`SubmitScopeChangedError`) when another person's token is in place before the page shows that person. A progress stream does not reconnect for another person: it ends through `onError`.
 - types: `types/gen` regenerated. No change of the public API.
-- test: `tests/unit/fetch/resendOtherUser.test.js`.
+- test: `tests/unit/fetch/resendOtherUser.test.js`; the FormData replay in `tests/unit/api/BaseAPI.test.js` now renews through the real refresh.
 
 ## Unreleased - The result type of an edit follows `expectedRevision` (BUG-SDK-JS-UPDATE-RECEIPT-TYPE-1)
 

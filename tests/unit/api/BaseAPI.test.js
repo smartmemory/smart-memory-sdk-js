@@ -189,9 +189,10 @@ describe('BaseAPI', () => {
       authCore.currentToken = 'expired-token';
       const body = new FormData();
       body.append('source_format', 'auto');
-      const refresh = vi.spyOn(authCore, 'refreshToken').mockImplementation(async () => {
-        authCore.currentToken = 'fresh-token';
-      });
+      authCore.tokenManager.setRefreshToken('valid-refresh');
+      // The real renewal: a token written past it would be judged as an unknown person's (BUG-SDK-RESEND-OTHER-USER-1).
+      const refresh = vi.spyOn(authCore, 'refreshToken');
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ access_token: 'fresh-token' }) });
       const fetchFn = vi.fn()
         .mockResolvedValueOnce({ ok: false, status: 401 })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ imported: 1 }) });
