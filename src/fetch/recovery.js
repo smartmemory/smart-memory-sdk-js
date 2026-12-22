@@ -19,8 +19,18 @@ function untilAborted(work, signal) {
 }
 
 /**
+ * The person or session a request was made for is gone. Still an `AbortError`, as for a changed workspace, but with a
+ * fixed `detail` and a message a page can show, because pages often hide a plain `AbortError`.
+ */
+function accountChangedError() {
+  const error = new DOMException('Signed out or signed in as someone else, nothing was sent again', 'AbortError');
+  return Object.assign(error, { detail: 'account_changed' });
+}
+
+/**
  * Shared retry policy. Only a definitive HTTP 401 is replayed, never a network error, and only for the person, tenant
- * and workspace it was first sent for (BUG-SDK-RESEND-OTHER-USER-1). Otherwise it ends as an `AbortError`.
+ * and workspace it was first sent for (BUG-SDK-RESEND-OTHER-USER-1). Otherwise it ends as an `AbortError` with
+ * `detail: 'account_changed'`.
  */
 export async function fetchWithRecovery(auth, send, { source, signal, retry = true } = {}) {
   const workspace = () => new Headers(auth.getAuthHeaders()).get('X-Workspace-Id');
@@ -30,11 +40,11 @@ export async function fetchWithRecovery(auth, send, { source, signal, retry = tr
   const checkSender = () => {
     if (compareIdentity(auth, sender) === 'same') return;
     diag.warn('[session] Signed-in account changed during a request; it is not sent again');
-    throw new DOMException('Account changed during request', 'AbortError');
+    throw accountChangedError();
   };
   const checkScope = () => {
-    if (workspace() !== initialWorkspace) throw new DOMException('Workspace changed during request', 'AbortError');
     checkSender();
+    if (workspace() !== initialWorkspace) throw new DOMException('Workspace changed during request', 'AbortError');
   };
   // The connection notices belong to whoever is signed in: a late answer of an earlier person says nothing there.
   const report = reason => {
@@ -54,7 +64,15 @@ export async function fetchWithRecovery(auth, send, { source, signal, retry = tr
       refreshReported = true;
       auth.connection?.report(refreshing, 'Refreshing session');
       // Another concurrent request may already have renewed this credential.
-      if (new Headers(auth.getAuthHeaders()).get('Authorization') === initialToken) await untilAborted(auth.refreshToken(), signal);
+      if (new Headers(auth.getAuthHeaders()).get('Authorization') === initialToken) {
+        try {
+          await untilAborted(auth.refreshToken(), signal);
+        } catch (error) {
+          // A refresh overtaken by another sign-in stops with a bare AbortError: say what happened instead.
+          if (!isCallerReason(error, signal) && error?.name === 'AbortError') checkScope();
+          throw error; // diag-door: sdk-made-or-caller-reason
+        }
+      }
       if (signal?.aborted) throw abortError(signal);
       checkScope(); // directly before the second send: nothing may be awaited between these two lines
       response = await call(true);
