@@ -70,6 +70,12 @@ export class TokenManager {
     /** @param {string | null | undefined} teamId */
     setTeamId(teamId: string | null | undefined): void;
     clearAll(): void;
+    /**
+     * `clearAll()` for a page whose browser session was taken over by another person: storage is shared between tabs, so
+     * what that person stored stays. `isOwn` says whether a stored value is this page's.
+     * @private
+     */
+    private _clearOwn;
     getImpersonationState(): {
         email: string;
     } | null;

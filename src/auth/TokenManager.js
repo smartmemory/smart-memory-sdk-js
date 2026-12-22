@@ -174,6 +174,26 @@ export class TokenManager {
     }
   }
 
+  /**
+   * `clearAll()` for a page whose browser session was taken over by another person: storage is shared between tabs, so
+   * what that person stored stays. `isOwn` says whether a stored value is this page's.
+   * @private
+   */
+  _clearOwn(isOwn) {
+    if (this.storageType === 'memory') { this.clearAll(); return; }
+    const user = this.getUser();
+    const keepUser = user !== null && !isOwn.user(user);
+    const keep = [
+      [this.keys.access, this.getAccessToken(), token => !isOwn.token(token, keepUser)],
+      [this.keys.refresh, this.getRefreshToken(), token => !isOwn.token(token, keepUser)],
+      [this.keys.user, user && JSON.stringify(user), () => keepUser],
+      [this.keys.tenant, this.getTenantId(), () => keepUser],
+      [this.keys.workspacePreference, this.getWorkspacePreference(), () => keepUser],
+    ].filter(([, value, wanted]) => value != null && wanted(value));
+    this.clearAll();
+    for (const [key, value] of keep) this._setInStorage(key, value);
+  }
+
   getImpersonationState() {
     if (this.storageType === 'memory') return null;
     // Impersonation is tab-scoped in sessionStorage so it dies with the tab.

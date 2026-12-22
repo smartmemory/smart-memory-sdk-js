@@ -14,6 +14,9 @@ export class RefreshManager {
      * @param {boolean} [options.useCookieAuth=false]
      * @param {function(string): void} options.onTokenRefreshed
      * @param {function(): void} options.onRefreshFailed
+     * @param {function(): unknown} [options.captureSender] - who asks for the renewal
+     * @param {function(string, unknown): string} [options.compareToken] - 'changed' when a token is another person's
+     * @param {function(): Promise<void>} [options.onAccountChanged] - settles who is signed in, before the refresh rejects
      */
     constructor(options: {
         apiBaseUrl: string | (() => string);
@@ -22,7 +25,13 @@ export class RefreshManager {
         useCookieAuth?: boolean | undefined;
         onTokenRefreshed: (arg0: string) => void;
         onRefreshFailed: () => void;
+        captureSender?: (() => unknown) | undefined;
+        compareToken?: ((arg0: string, arg1: unknown) => string) | undefined;
+        onAccountChanged?: (() => Promise<void>) | undefined;
     });
+    captureSender: (() => unknown) | undefined;
+    compareToken: ((arg0: string, arg1: unknown) => string) | undefined;
+    onAccountChanged: (() => Promise<void>) | undefined;
     getRequestOptions: any;
     fetchFn: any;
     getSessionKey: any;
