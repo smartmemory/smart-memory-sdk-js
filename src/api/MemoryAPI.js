@@ -208,27 +208,14 @@ export class MemoryAPI {
    * A 503 `review_setting_unavailable` rejects with `ReviewSettingUnavailableError`.
    *
    * Stays first: without strictNullChecks, `null` and `undefined` also match the receipt signature below.
-   * `U` is the update object's own type: TypeScript then picks this signature for a variable as well as for a
-   * literal. The `Record` keeps a misspelled field refused.
+   * An `expectedRevision` typed `any` (`receipt.revision` is) also matches here: check that it is a string or number
+   * before passing it.
    *
-   * @template {import('../../types/wire.js').MemoryUpdateFields} U
    * @overload
    * @param {string} id - Memory item ID
-   * @param {U & Record<Exclude<keyof U, keyof import('../../types/wire.js').MemoryUpdateFields>, never>} updates - Update fields
+   * @param {import('../../types/wire.js').MemoryUpdateFields} updates - Update fields
    * @param {{expectedRevision?: null|undefined, idempotencyKey?: string|undefined}} [options]
    * @returns {Promise<Record<string, any> | import('../../types/wire.js').HeldForReviewResult>}
-   */
-  /**
-   * An `expectedRevision` typed `any` (`receipt.revision` is) resolves to a save receipt. Only `any` matches here:
-   * `any` also fits the `null` signature above, and this one is chosen over it.
-   *
-   * @template R
-   * @template {import('../../types/wire.js').MemoryUpdateFields} U
-   * @overload
-   * @param {string} id - Memory item ID
-   * @param {U & Record<Exclude<keyof U, keyof import('../../types/wire.js').MemoryUpdateFields>, never>} updates - Update fields
-   * @param {{expectedRevision: R, idempotencyKey?: string|undefined} & (0 extends (1 & R) ? unknown : never)} options
-   * @returns {Promise<import('./receipt.js').SaveReceipt>}
    */
   /**
    * Update a memory item, admitted edit: `expectedRevision` is sent as `expected_revision` (G131 edit precondition).

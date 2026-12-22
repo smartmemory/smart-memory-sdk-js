@@ -73,8 +73,12 @@ async function editResults(): Promise<void> {
   const admittedCore: CoreReceipt = await core.memories.update('n', u, { expectedRevision: 0 });
   // the README form: a revision read off an earlier receipt
   const earlier = await client.memories.create({ content: 'x' });
-  const chained: SaveReceipt = await client.memories.update('n', u, { expectedRevision: earlier.revision });
-  void admitted; void admittedKeyed; void admittedCore; void chained;
+  const { revision } = earlier;
+  if (typeof revision === 'string' || typeof revision === 'number') {
+    const chained: SaveReceipt = await client.memories.update('n', u, { expectedRevision: revision });
+    void chained;
+  }
+  void admitted; void admittedKeyed; void admittedCore;
 
   const plain = await client.memories.update('n', u);
   const empty = await client.memories.update('n', u, {});

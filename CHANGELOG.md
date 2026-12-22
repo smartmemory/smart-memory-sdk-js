@@ -1,6 +1,8 @@
 ## Unreleased - The result type of an edit follows `expectedRevision` (BUG-SDK-JS-UPDATE-RECEIPT-TYPE-1)
 
 - fix(types): `MemoryAPI.update` with `expectedRevision` is typed as resolving to a `SaveReceipt` again, so `const receipt: SaveReceipt = await ...` compiles. Without it the type is the service body or `HeldForReviewResult`, as before. When the option is only known at run time, the type is the union of both. The hosted service refuses `expectedRevision` today with 422 `expected_revision_unsupported`. No runtime change.
+- fix(types): a revision typed `any` (`receipt.revision` is) is not typed as a `SaveReceipt`. Check that it is a string or number first, as the README example does. A receipt from the older save path has no revision.
+- types: `update` has three plain signatures. Two costs: your own wrapper typed with `ReturnType` of `update` now gets the union of the receipt and the raw or held answer, and a test double that returns only the raw body no longer fits the full type of `update`.
 - fix(types): every optional field of `update` (`content`, `metadata`, `properties`, `write_mode`, `idempotencyKey`, `expectedRevision`) accepts an explicit `undefined` again under `exactOptionalPropertyTypes`, and without `strictNullChecks` a `null` or `undefined` revision is not typed as a `SaveReceipt`.
 - types: new hand-written `MemoryUpdateFields` in `types/wire.d.ts`, `types/gen` regenerated. `expectedRevision: null` now type-checks (the runtime already treated it as absent).
 - test: typed cases in `tests/types/consumer.ts`. The upgrade checkers in `tests/types/compat/` read an overloaded method by its last signature, and the upgrade consumers are also compiled with `exactOptionalPropertyTypes`.

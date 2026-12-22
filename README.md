@@ -225,7 +225,11 @@ const result = await client.memories.update(id, { content: 'updated' });
 if (isHeldForReview(result)) console.log('waiting for approval', result.review_id); // import { isHeldForReview }
 // With expectedRevision the answer is a save receipt, and a stale revision rejects with AdmissionConflictError (409).
 // The hosted service does not support expectedRevision yet and answers 422 expected_revision_unsupported.
-const edited = await client.memories.update(id, { content: 'updated' }, { expectedRevision: receipt.revision });
+// A receipt from the older save path has no revision, so check it before passing it.
+const { revision } = receipt;
+if (typeof revision === 'string' || typeof revision === 'number') {
+  const edited = await client.memories.update(id, { content: 'updated' }, { expectedRevision: revision });
+}
 client.memories.delete(id);
 client.memories.list({ limit: 50, offset: 0, type: 'semantic' });
 client.memories.search('query', { topK: 5, enableHybrid: true });
