@@ -1,3 +1,4 @@
+import { assertAccount } from '../auth/requestIdentity.js';
 import { fetchWithRecovery, isTrusted, resolveURL } from './recovery.js';
 
 /** Create an injectable fetch function; never changes globalThis.fetch. */
@@ -16,6 +17,7 @@ export function createAuthFetch(authCore, { fetchFn, apiBases = [] } = {}) {
       const init = authCore.getRequestOptions({ ...options, method: request?.method || options.method, headers, ...(retry ? { __isRetry: true } : {}) });
       return transport(request ? request.clone() : input, init); // diag-door: guarded-by-recovery
     };
+    assertAccount(authCore);
     return fetchWithRecovery(authCore, send, { source: url.href, signal });
   };
 }

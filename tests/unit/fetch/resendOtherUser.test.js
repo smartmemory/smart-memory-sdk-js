@@ -160,7 +160,8 @@ describe('cookie mode, no token in the page', () => {
     transport.mockResolvedValueOnce(answer(401))
       .mockResolvedValueOnce(answer(200, { access_token: jwt('person-b') })).mockResolvedValue(answer(200));
     await expect(callers.request()).rejects.toMatchObject(STOPPED);
-    expect(transport).toHaveBeenCalledTimes(2);
+    // The third call only asks who is signed in (BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1).
+    expect(transport.mock.calls.map(([url]) => String(url))).toEqual([URL_JOB, `${BASE}/auth/refresh`, `${BASE}/auth/me`]);
   });
   it('renews and sends again when nobody is known on either side', async () => {
     newAuth();

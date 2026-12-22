@@ -1,3 +1,4 @@
+import { assertAccount } from '../auth/requestIdentity.js';
 import { fetchWithRecovery } from '../fetch/recovery.js';
 import { isCallerReason, throwIfAborted } from './abort.js';
 import * as diag from '../diagnostics.js';
@@ -87,6 +88,7 @@ export class BaseAPI {
     const forCall = h => (callWorkspace ? { ...h, 'X-Workspace-Id': callWorkspace } : h);
     // SDK-JS-NODE-CALLER-1: an already-aborted signal rejects before any request is built or sent.
     throwIfAborted(options.signal);
+    assertAccount(this.auth);
     checkScope?.();
     const url = `${this.baseURL}${endpoint}`;
     const headers = {
@@ -152,6 +154,7 @@ export class BaseAPI {
   async getConditional(endpoint, { etag = null, ...options } = {}) {
     // SDK-JS-NODE-CALLER-1: an already-aborted signal rejects before any request is built or sent.
     throwIfAborted(options.signal);
+    assertAccount(this.auth);
     const url = `${this.baseURL}${endpoint}`;
     const extra = etag ? { 'If-None-Match': etag } : {};
     const headers = {
@@ -198,6 +201,7 @@ export class BaseAPI {
   }
 
   async requestBinary(endpoint, options = {}) {
+    assertAccount(this.auth);
     const url = `${this.baseURL}${endpoint}`;
     const headers = {
       ...(isRawBody(options.body) ? {} : { 'Content-Type': 'application/json' }),

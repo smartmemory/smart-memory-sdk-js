@@ -16,3 +16,36 @@ export function captureIdentity(auth: any): {
  * @returns {'same' | 'changed' | 'unknown'}
  */
 export function compareIdentity(auth: any, before: any): "same" | "changed" | "unknown";
+/**
+ * Does a token the server just issued belong to the person of this page? (BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1)
+ * `sender` is who asked for it. A token that names nobody belongs to whoever asked.
+ * @returns {'same' | 'changed' | 'unknown' | 'moved'} `moved`: the page itself shows someone else since it asked
+ */
+export function compareRenewal(auth: any, token: any, sender?: {
+    revision: any;
+    user: string | null;
+    userTenant: string | null;
+    tenant: string | null;
+    token: string | null;
+    line: any;
+}): "same" | "changed" | "unknown" | "moved";
+/** Does a readable token name another person or tenant than this page? Null for a token that names nobody. */
+export function namesOther(auth: any, token: any): boolean | null;
+/**
+ * Stop every new request of this page: the browser's session belongs to someone else, so a cookie would send this
+ * page's content under that name. The hold ends by itself when a new token or user is put in (a sign-in), or with
+ * `releaseAccount`. Dropping the token or user does not end it.
+ */
+export function holdAccount(auth: any): {
+    token: string | null;
+    user: string | null;
+};
+export function releaseAccount(auth: any): void;
+/** The hold in force, or null. */
+export function isHeld(auth: any): any;
+/** A stopped request or renewal: an `AbortError` a page can tell apart by its fixed `detail`. */
+export function accountChangedError(): DOMException & {
+    detail: string;
+};
+/** Directly before a first send, with nothing awaited in between. */
+export function assertAccount(auth: any): void;
