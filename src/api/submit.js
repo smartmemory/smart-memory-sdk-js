@@ -111,7 +111,7 @@ export async function submitWithRetry(send, { idempotencyKey, deadlineMs = Infin
     } catch (error) {
       // The caller's own abort reason leaves first, by identity, before `instanceof` or a property read touches it.
       if (isCallerReason(error, signal)) throw error; // diag-door: sdk-made-or-caller-reason
-      history.push(attemptStatus(error));
+      history.push(attemptStatus(error?.status));
       const fail = (reason) => {
         attachKey(error, idempotencyKey, signal, history);
         diag.warn(`[save] giving up after ${attempt} attempt(s) with key ${idempotencyKey}: ${reason}; reuse the key for an explicit retry`);
@@ -159,8 +159,8 @@ function attachKey(error, idempotencyKey, signal, history = [], { pending = fals
 }
 
 /** 0 for transport loss or anything with no HTTP status, else the status. */
-function attemptStatus(error) {
-  const status = Number(error?.status);
+function attemptStatus(value) {
+  const status = Number(value);
   return Number.isInteger(status) && status > 0 ? status : 0;
 }
 
