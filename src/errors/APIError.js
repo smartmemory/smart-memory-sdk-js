@@ -84,12 +84,17 @@ export class DecisionConflictError extends APIError {
 export class ReviewSettingUnavailableError extends APIError {
   static code = 'review_setting_unavailable';
 
+  /**
+   * @param {string} message - Error message
+   * @param {Record<string, any>|null} [detail=null] - The response body
+   */
   constructor(message, detail = null) {
     super(message, 503, detail);
     this.name = 'ReviewSettingUnavailableError';
     this.code = ReviewSettingUnavailableError.code;
     this.error_code = ReviewSettingUnavailableError.code;
     const wire = detail?.detail && typeof detail.detail === 'object' ? detail.detail : detail;
+    /** @type {string} */
     this.setting = typeof wire?.setting === 'string' ? wire.setting : '';
   }
 }

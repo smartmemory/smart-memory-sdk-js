@@ -4,6 +4,9 @@
  * (WS-NOTE-EDIT-REVIEW-1: the service answers 202 `{status: 'held_for_review', review_id, item_id}`). Never treat such
  * an answer as "updated": the note is unchanged until the review is approved.
  *
+ * False for any other held answer (a held decision change carries `old_decision_id` and `new_decision_id`, not
+ * `item_id`), so `item_id` and `review_id` are strings whenever this is true.
+ *
  * @param {unknown} result - the value `update` resolved to
  * @returns {result is import('../../wire.js').HeldForReviewResult}
  */

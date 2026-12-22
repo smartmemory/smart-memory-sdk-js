@@ -1,6 +1,6 @@
 ## Unreleased - Edits that wait for review are recognisable (WS-NOTE-EDIT-REVIEW-SDK-1)
 
-- feat: `MemoryAPI.update` still resolves to the service body as is. When the workspace holds note edits for review (`review.note_edits=review`) and the edit changes the content or memory type, that body is the 202 `{ status: 'held_for_review', review_id, item_id }` and the note is unchanged until a person approves it. New `isHeldForReview(result)` (root export) tests for it; with the setting unset every answer is unchanged.
+- feat: `MemoryAPI.update` still resolves to the service body as is. When the workspace holds note edits for review (`review.note_edits=review`) and the edit changes the content or memory type, that body is the 202 `{ status: 'held_for_review', review_id, item_id }` and the note is unchanged until a person approves it. New `isHeldForReview(result)` (root export) tests for it (true only with string `item_id` and `review_id`, so a held decision change is false); with the setting unset every answer is unchanged.
 - feat: a 503 `review_setting_unavailable` rejects with the new `ReviewSettingUnavailableError` (a subclass of `APIError`, `status` 503, `error_code`, `setting`); nothing was written, retry shortly.
 - types: `HeldForReviewResult` in `types/wire.d.ts`; `types/gen` regenerated with `node scripts/build-types.mjs`. Root export count 54 to 56 (the pin said 53 and was already stale).
 - test: `tests/unit/api/NoteEditHeldForReview.test.js`; `tests/unit/typesExports.test.js` size 56.

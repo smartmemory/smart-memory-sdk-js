@@ -27,6 +27,17 @@ describe('held note edit', () => {
     expect(isHeldForReview(undefined)).toBe(false);
     expect(isHeldForReview('held_for_review')).toBe(false);
   });
+
+  it('a held decision answer is not a held note edit', () => {
+    const decision = { status: 'held_for_review', old_decision_id: 'd1', new_decision_id: null, review_id: 'r1' };
+    expect(isHeldForReview(decision)).toBe(false);
+  });
+
+  it('a held answer without both string ids is false', () => {
+    expect(isHeldForReview({ status: 'held_for_review', item_id: 'note-1' })).toBe(false);
+    expect(isHeldForReview({ status: 'held_for_review', review_id: 'rev-1' })).toBe(false);
+    expect(isHeldForReview({ status: 'held_for_review', item_id: 'note-1', review_id: 7 })).toBe(false);
+  });
 });
 
 describe('503 review_setting_unavailable', () => {

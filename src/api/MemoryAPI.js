@@ -220,7 +220,7 @@ export class MemoryAPI {
    *   `AdmissionConflictError` (`code: 'revision_conflict'`, `currentRevision`), never retried.
    *   Without it the request is the legacy PATCH and resolves to the raw response.
    * @param {string} [options.idempotencyKey] - Reuse a persisted key (only used with `expectedRevision`).
-   * @returns {Promise<any | import('../../types/wire.js').HeldForReviewResult>} The service body as is. When the
+   * @returns {Promise<Record<string, any> | import('../../types/wire.js').HeldForReviewResult>} The service body as is. When the
    *   workspace holds note edits for review (`review.note_edits=review`) and the edit changes the content or memory
    *   type, the body is `{status: 'held_for_review', review_id, item_id}` and the note is unchanged: test it with
    *   {@link isHeldForReview}. A 503 `review_setting_unavailable` rejects with `ReviewSettingUnavailableError`.

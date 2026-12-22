@@ -63,8 +63,13 @@ export class DecisionConflictError extends APIError {
  */
 export class ReviewSettingUnavailableError extends APIError {
     static code: string;
-    constructor(message: any, detail?: null);
+    /**
+     * @param {string} message - Error message
+     * @param {Record<string, any>|null} [detail=null] - The response body
+     */
+    constructor(message: string, detail?: Record<string, any> | null);
     code: string;
     error_code: string;
-    setting: any;
+    /** @type {string} */
+    setting: string;
 }
