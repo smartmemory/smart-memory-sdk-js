@@ -69,10 +69,12 @@ export class RefreshManager {
     const sender = this.captureSender?.();
     // BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1: two tabs share the cookies and the stored refresh token, so either can
     // be another person's by now. Such a token is neither spent nor kept, and nobody hears of it.
-    const checkOwner = async token => {
+    const isForeign = token => {
       const verdict = this.compareToken?.(token, sender);
       if (verdict === 'moved') throw new DOMException('Session changed during refresh', 'AbortError');
-      if (verdict !== 'changed') return;
+      return verdict === 'changed';
+    };
+    const refuse = async () => {
       diag.warn('[auth] The renewed session belongs to a different user or tenant; not used');
       if (!forLogout) {
         this.connection?.report('refresh', null);
@@ -87,12 +89,12 @@ export class RefreshManager {
     }
 
     diag.remember(refreshToken);
-    if (refreshToken && !forLogout && this.useCookieAuth && this.compareToken?.(refreshToken, sender) === 'changed') {
+    if (refreshToken && isForeign(refreshToken)) {
+      if (forLogout || !this.useCookieAuth) await refuse();
       // The cookie may still be this person's; the answer is checked as well.
       diag.warn('[auth] The stored refresh token belongs to a different user or tenant; using the cookie alone');
       refreshToken = null;
     }
-    if (refreshToken) await checkOwner(refreshToken);
     const body = refreshToken ? JSON.stringify({ refresh_token: refreshToken }) : JSON.stringify({});
     try {
       const apiBase = typeof this.apiBaseUrl === 'function' ? this.apiBaseUrl() : this.apiBaseUrl;
@@ -115,7 +117,7 @@ export class RefreshManager {
       if (typeof data.access_token !== 'string' || !data.access_token) throw new SessionRefreshError('Refresh response has no access token');
       diag.remember(data.access_token);
       diag.remember(data.refresh_token);
-      await checkOwner(data.access_token);
+      if (isForeign(data.access_token)) await refuse();
       if (forLogout) {
         return { accessToken: data.access_token, refreshToken: data.refresh_token || refreshToken };
       }

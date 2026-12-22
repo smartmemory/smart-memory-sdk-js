@@ -488,7 +488,7 @@ export class AuthCore {
       try {
         return { renewed: await this.refreshManager.refreshForLogout(credential), othersSession };
       } catch (error) {
-        if (error?.detail === 'account_changed') { othersSession = true; continue; }
+        if (error?.detail === 'account_changed') { othersSession = true; continue; } // diag-door: sdk-made-only
         // Only a 401 proves the credential dead: a 403 can be a CSRF refusal, anything else is no answer.
         const status = error?.status ?? 0; // diag-door: sdk-made-only
         if (status !== 401) throw this._logoutError(diag.describe(error), status);
@@ -554,7 +554,7 @@ export class AuthCore {
           // Refresh failed (missing/invalid sm_refresh_token). Fall through to
           // return false below; onRefreshFailed has already cleared local state.
           // Another person's session: this page was signed out, so now take on whoever the cookies name, as a whole.
-          if (error?.detail === 'account_changed'
+          if (error?.detail === 'account_changed' // diag-door: sdk-made-only
             && (this.sessionRevision === revision || this.sessionRevision === this.#changedRevision)) {
             revision = this.sessionRevision;
             response = await fetch(meUrl, this.getRequestOptions({ method: 'GET', headers: {} })); // diag-door: throw-discarded
