@@ -13,9 +13,9 @@ export class AuthCore {
     apiKey: any;
     tokenManager: TokenManager;
     refreshManager: RefreshManager | null;
-    currentToken: any;
     ssoManager: SSOManager | undefined;
     currentUser: any;
+    currentToken: any;
     /**
      * Current API base URL. When constructed with a function it is invoked on
      * every access so runtime-resolved bases stay live for the session.

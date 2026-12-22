@@ -115,6 +115,22 @@ describe('shared recovery module (WEB-BLANK-AFTER-IDLE-1)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('does not call a request stopped by an account change a dropped connection, nor hide it', async () => {
+    const stopped = Object.assign(new DOMException('Signed out or signed in as someone else, nothing was sent again', 'AbortError'), { detail: 'account_changed' });
+    expect(recovery.isNetworkError(stopped)).toBe(false);
+    expect(recovery.classifyError(stopped)).toBe('other');
+    await act(async () => { root.render(<RecoveryBoundary app="test"><p>live app</p></RecoveryBoundary>); });
+    const reject = reason => {
+      const event = Object.assign(new Event('unhandledrejection', { cancelable: true }), { reason });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(reject(stopped)).toBe(false);
+    expect(mocks.captureException).not.toHaveBeenCalled();
+    expect(reject(new DOMException('Request aborted', 'AbortError'))).toBe(true); // an ordinary abort stays quiet
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('clears a pending reload timeout on unmount', async () => {
     vi.useFakeTimers();
     await act(async () => root.render(boundaryTree(new TypeError(CHUNK))));

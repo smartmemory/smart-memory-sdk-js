@@ -16,10 +16,14 @@ export function isAuthError(err) {
   return err.name === 'APIError' && (err.status === 401 || err.status === 403);
 }
 
-/** True for a dropped connection: a progress stream or fetch that lost the network while the tab slept. */
+/**
+ * True for a dropped connection: a progress stream or fetch that lost the network while the tab slept.
+ * A request stopped because someone else is signed in now is an `AbortError` too, but nothing dropped: it is not
+ * handled silently here, so the page's own error handling sees it (BUG-SDK-RESEND-OTHER-USER-1).
+ */
 export function isNetworkError(err) {
   if (!err) return false;
-  if (err.name === 'AbortError') return true;
+  if (err.name === 'AbortError') return err.detail !== 'account_changed';
   const message = typeof err === 'string' ? err : String(err.message || ''); // diag-door: classify-only
   return NETWORK_MESSAGES.some((m) => message.includes(m));
 }

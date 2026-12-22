@@ -89,8 +89,10 @@ describe('resumable progress', () => {
   it('refreshes a 401 once and rebuilds auth headers; second 401 signs out', async () => {
     const auth = new AuthCore({ mode: 'sso', apiBaseUrl: '', storage: 'memory' });
     auth.currentToken = 'old';
-    vi.spyOn(auth, 'refreshToken').mockImplementation(async () => { auth.currentToken = 'new'; return 'new'; });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 401 })));
+    auth.tokenManager.setRefreshToken('refresh-1');
+    vi.spyOn(auth, 'refreshToken'); // the real one: only a renewal by the SDK is known to be the same person
+    vi.stubGlobal('fetch', vi.fn(async url => String(url).endsWith('/auth/refresh')
+      ? new Response(JSON.stringify({ access_token: 'new' })) : new Response(null, { status: 401 })));
     const sub = start({ auth });
     await expect(latest().onopen!(new Response(null, { status: 401 }))).rejects.toThrow('401');
     await vi.advanceTimersByTimeAsync(0);

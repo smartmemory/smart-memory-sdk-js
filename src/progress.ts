@@ -20,6 +20,7 @@
  */
 
 import { fetchEventSource } from '@microsoft/fetch-event-source';
+import { captureIdentity, compareIdentity } from './auth/requestIdentity.js';
 import * as diag from './diagnostics.js';
 
 // ---------------------------------------------------------------------------
@@ -89,6 +90,7 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
   let fromSeq = options.fromSeq;
   let cursor = options.since;
   let initialWorkspace: string | null | undefined;
+  const subscriber = auth && captureIdentity(auth);
 
   function stop() {
     generation++;
@@ -108,8 +110,17 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
     close();
     onError(error);
   }
+  /**
+   * A subscription belongs to the person who opened it (BUG-SDK-RESEND-OTHER-USER-1). Once that is not provably the
+   * person signed in now it ends, and nothing of it refreshes, checks, clears or reports on the current session.
+   */
+  function stillOwned() {
+    if (!auth || compareIdentity(auth, subscriber) === 'same') return true;
+    terminal(new Error('Progress account changed; create a new subscription'));
+    return false;
+  }
   function recover(error: unknown, delay?: number) {
-    if (closed) return;
+    if (closed || !stillOwned()) return;
     stop();
     diag.warn('[progress] Stream interrupted; reconnecting', error);
     connection?.report(source, diag.describe(error));
@@ -121,9 +132,10 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
     recover(new Error('Resuming after visibility/network return'), 0);
   }
   function open() {
-    if (closed) return;
-    const current = ++generation;
-    const active = () => !closed && current === generation;
+    if (closed || !stillOwned()) return;
+    const connected = ++generation;
+    const current = () => !closed && connected === generation;
+    const active = () => current() && stillOwned();
     controller = new AbortController();
     const params = new URLSearchParams();
     if (options.runId !== undefined) {
@@ -170,7 +182,8 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
               await auth.refreshToken();
               if (active()) { authRetried = true; recover(error, 0); }
             } catch (refreshError) {
-              if (active()) {
+              // A refused refresh may itself have signed this person out: that is the reason to give, not a changed account.
+              if (current()) {
                 if ((refreshError as { recoverable?: boolean }).recoverable === false) terminal(refreshError); // diag-door: sdk-made-only
                 else recover(refreshError);
               }

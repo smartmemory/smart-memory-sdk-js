@@ -3,6 +3,7 @@
  * An aborted call rejects with the signal's own reason (an `AbortError` unless the caller passed another),
  * never with an `APIError`.
  */
+import * as diag from '../diagnostics.js';
 
 /** The error an aborted `signal` stands for: its reason, else a fresh `AbortError`. */
 export function abortError(signal) {
@@ -22,14 +23,12 @@ export function throwIfAborted(signal) {
   if (signal?.aborted) throw abortError(signal);
 }
 
-/** Preserve the caller's reason if the transport rejects a pending stream read after cancellation. */
-export async function readStreamChunk(reader, signal) {
-  try {
-    return await reader.read();
-  } catch (error) {
-    throwIfAborted(signal);
-    throw error;
-  }
+/**
+ * One chunk of a streamed body. After a cancellation it rejects with the caller's reason; any other failure of the
+ * reader leaves as a fresh SDK error, as every transport failure does.
+ */
+export function readStreamChunk(reader, signal) {
+  return diag.guard(() => reader.read(), signal);
 }
 
 /** `setTimeout` as a promise that stops at once when `signal` aborts (the timer is cleared, nothing keeps the process alive). */
