@@ -1,3 +1,10 @@
+## Unreleased - Delete results and the create `wait` option are typed (BUG-SDK-JS-RELEASE-REVIEW-2028-1)
+
+- fix(types): `MemoryAPI.delete` is declared `delete(id: any): Promise<any>` again, as in 2.0.23, so code that reads `status`, `item_id` or the erasure fields compiles. New exported type `MemoryDeleteResult` for callers who want those fields checked. No runtime change.
+- fix(types): `MemoryCreateParams` has `wait?: 'stored' | 'extracted'`, the same values as `MemoryAPI.create`.
+- types: `types/gen` regenerated with `node scripts/build-types.mjs`. No other declaration went from `any` to `Object` since 2.0.23.
+- test: `tests/types/compat/upgrade-delete.ts` (a 2.0.23 consumer) and typed cases in `tests/types/consumer.ts`.
+
 ## Unreleased - Installing a pack can bring the packs it builds on (PACKS-BUILDS-ON-1)
 
 - feat: `OntologyAPI.installPack(pack, { bundle, expectedPlan })`. Both are sent only when given.
@@ -120,7 +127,7 @@ Before, every default-configured client in one browser read and wrote the active
 
 ## Unreleased - `memories.delete` documents the erasure fields (BUG-ERASE-DURABLE-CLEANUP-1, 2026-12-10)
 
-Docs only (JSDoc on `MemoryAPI.delete`): it resolves to the service answer, which now carries `erasure_incomplete`, `erasure_pending` and `cleanup_queued`. No code change.
+JSDoc on `MemoryAPI.delete`: it resolves to the service answer, which now carries `erasure_incomplete`, `erasure_pending` and `cleanup_queued`. No runtime change. Correction: this was called docs only, but it also changed the declaration from `delete(id: any): Promise<any>` to `delete(id: string): Promise<Object>`, which stopped TypeScript code that reads the result from compiling. Put back by BUG-SDK-JS-RELEASE-REVIEW-2028-1.
 
 ## Unreleased - `client.audit`, list and export audit events (AUDIT-LOG-SDK-1, 2026-12-09)
 

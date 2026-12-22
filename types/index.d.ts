@@ -5,6 +5,7 @@
 export type {
   FetchFn, SmartMemoryClientConfig, RequestSignalOptions, PolicyEnforcementEvent, PolicyEnforcementEventResult,
   PolicyVerdict, PolicyVerdictSource, PolicyClient, MemoryCreateParams, MemorySearchParams, HeldForReviewResult,
+  MemoryDeleteResult,
 } from './core.js';
 
 export * from './gen/index.js';
