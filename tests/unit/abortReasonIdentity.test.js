@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { SmartMemoryClient, AuthCore } from '../../src/index.js';
 import { createAuthFetch } from '../../src/fetch/index.js';
+import { readStreamChunk } from '../../src/api/abort.js';
 
 const BASE = 'http://probe.invalid';
 const hostile = () => new Proxy({}, { get() { throw new Error('reason property read'); }, getPrototypeOf() { throw new Error('reason prototype read'); } });
@@ -111,5 +112,11 @@ describe('abort reason identity, typed-error mappers', () => {
     await rejection(c.decisions.getDecisionMap({}, { signal: ac.signal }));
     await rejection(c.memories.create({ content: 'x', usePipeline: false, idempotencyKey: 'abort-k', signal: ac.signal }));
     expect(Reflect.ownKeys(reason).length).toBe(keys);
+  });
+
+  it('a stream read that breaks without an abort leaves as an SDK error, not with the text of the transport', async () => {
+    const { error } = await rejection(readStreamChunk({ read: async () => { throw new Error('private text of the transport'); } }));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(String(error.message)).not.toContain('private text');
   });
 });
