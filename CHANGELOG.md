@@ -1,3 +1,12 @@
+## Unreleased - A request is never sent again for another person (BUG-SDK-RESEND-OTHER-USER-1)
+
+- fix(security): after a 401 the SDK sends a request again only when the same person, in the same tenant and the same session, is still signed in. Before, only the workspace was compared, so a request of one person could go out again with the sign-in of another person of that workspace. Such a request now ends as an `AbortError` ("Account changed during request"), as it already did for a changed workspace. Covers `createAuthFetch`, the interceptor and `BaseAPI` (`request`, `getConditional`, `requestBinary`).
+- A renewal by the SDK is not another person. A token the app puts in itself counts as the same person only when it names the same user and tenant (`sub`, `tenant_id`). An unreadable one ends the pending request.
+- fix: a late answer of an earlier person no longer checks, clears or marks the session of the person signed in now. "Refreshing session" is reported under its own key and withdrawn when the request ends.
+- fix: a save or stage retry also stops (`SubmitScopeChangedError`) when another person's token is in place before the page shows that person. A progress stream does not reconnect for another person: it ends through `onError`.
+- types: `types/gen` regenerated. No change of the public API.
+- test: `tests/unit/fetch/resendOtherUser.test.js`.
+
 ## Unreleased - The result type of an edit follows `expectedRevision` (BUG-SDK-JS-UPDATE-RECEIPT-TYPE-1)
 
 - fix(types): `MemoryAPI.update` with a string or number `expectedRevision` is typed as resolving to a `SaveReceipt` again, so `const receipt: SaveReceipt = await ...` compiles. Without it the type is the service body or `HeldForReviewResult`, as before. When the option is only known at run time, the type is the union of both. The hosted service refuses `expectedRevision` today with 422 `expected_revision_unsupported`. No runtime change.

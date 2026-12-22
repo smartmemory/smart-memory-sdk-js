@@ -9,6 +9,7 @@ import { APIError } from '../errors/APIError.js';
 import { AdmissionConflictError, SubmitScopeChangedError } from '../errors/ReceiptErrors.js';
 import { admissionErrorOf } from './receipt.js';
 import { isCallerReason, sleepUnlessAborted, throwIfAborted } from './abort.js';
+import { captureIdentity, compareIdentity } from '../auth/requestIdentity.js';
 import * as diag from '../diagnostics.js';
 
 export const MAX_ATTEMPTS = 4;
@@ -190,8 +191,9 @@ export function submissionOptions(api) {
     auth.mode === 'apiKey' ? auth.getCurrentToken?.() ?? auth.currentToken : null,
   ]);
   const initial = snapshot();
+  const sender = captureIdentity(auth); // also catches another person's token set before the page shows them
   return { __submitScopeGuard: () => {
-    if (snapshot() !== initial) throw new SubmitScopeChangedError();
+    if (snapshot() !== initial || compareIdentity(auth, sender) !== 'same') throw new SubmitScopeChangedError();
   } };
 }
 

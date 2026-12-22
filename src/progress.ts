@@ -20,6 +20,7 @@
  */
 
 import { fetchEventSource } from '@microsoft/fetch-event-source';
+import { captureIdentity, compareIdentity } from './auth/requestIdentity.js';
 import * as diag from './diagnostics.js';
 
 // ---------------------------------------------------------------------------
@@ -89,6 +90,7 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
   let fromSeq = options.fromSeq;
   let cursor = options.since;
   let initialWorkspace: string | null | undefined;
+  const subscriber = auth && captureIdentity(auth);
 
   function stop() {
     generation++;
@@ -122,6 +124,11 @@ export function subscribeProgress(options: SubscribeProgressOptions): ProgressSu
   }
   function open() {
     if (closed) return;
+    // A subscription belongs to the person who opened it (BUG-SDK-RESEND-OTHER-USER-1).
+    if (auth && compareIdentity(auth, subscriber) === 'changed') {
+      terminal(new Error('Progress account changed; create a new subscription'));
+      return;
+    }
     const current = ++generation;
     const active = () => !closed && current === generation;
     controller = new AbortController();

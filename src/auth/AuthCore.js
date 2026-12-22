@@ -3,6 +3,7 @@ import { TokenManager } from './TokenManager.js';
 import { RefreshManager } from './RefreshManager.js';
 import { SSOManager } from './SSOManager.js';
 import { APIError } from '../errors/APIError.js';
+import { replaceToken } from './requestIdentity.js';
 import * as diag from '../diagnostics.js';
 
 // `/auth/me` 404 details that mean the identity itself is gone (smart-memory-service
@@ -55,7 +56,7 @@ export class AuthCore {
         getSessionKey: () => JSON.stringify([this.sessionRevision, this.currentToken, this.tokenManager.getWorkspaceId()]),
         onTokenRefreshed: (token) => {
           this.tokenEpoch++;
-          this.currentToken = token;
+          replaceToken(this, token);
           this.notifyListeners();
           config.onTokenRefresh?.(token);
         },
@@ -341,7 +342,7 @@ export class AuthCore {
     if (this.useCookieAuth && this.currentToken) {
       // The cookie session is valid: stop sending the rejected bearer.
       this.tokenManager.setAccessToken(null);
-      this.currentToken = null;
+      replaceToken(this, null);
       this.notifyListeners();
     }
   }
@@ -518,7 +519,7 @@ export class AuthCore {
       if (usedCookieOnlyFallback) {
         // Prevent future requests from sending known-bad bearer/workspace headers.
         this.tokenManager.setAccessToken(null);
-        this.currentToken = null;
+        replaceToken(this, null);
         if (defaultWorkspaceId && !preferencePending) {
           this.tokenManager.setWorkspaceId(defaultWorkspaceId, { persist: false });
         }
