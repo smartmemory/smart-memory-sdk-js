@@ -202,10 +202,13 @@ export class MemoryAPI {
      * service kept a cleanup record and the next delete in the workspace finishes it; the item is
      * already gone, so do not retry it). The answer never contains note text. A 503 means the item
      * was kept: retry the same id.
-     * @param {string} id
-     * @returns {Promise<Object>}
+     *
+     * Typed `any`, as before 2.0.28, so existing code keeps compiling. For checked fields name the result yourself:
+     * `const result: MemoryDeleteResult = await client.memories.delete(id)`.
+     * @param {any} id - Memory item ID
+     * @returns {Promise<any>} see {@link import('../../wire.js').MemoryDeleteResult}
      */
-    delete(id: string): Promise<Object>;
+    delete(id: any): Promise<any>;
     /**
      * List memory items, optionally filtered by an exact metadata match.
      *

@@ -20,7 +20,7 @@ const vite = path.join(repo, 'node_modules', '.bin', 'vite');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-upgrade-'));
 const baseDir = path.join(work, 'base');
 const candDir = path.join(work, 'cand');
-const UPGRADE = ['upgrade-root.ts', 'upgrade-core.ts', 'upgrade-null.ts'];
+const UPGRADE = ['upgrade-root.ts', 'upgrade-core.ts', 'upgrade-null.ts', 'upgrade-delete.ts'];
 
 function baselineAvailable() {
   try {

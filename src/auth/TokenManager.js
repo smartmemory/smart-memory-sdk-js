@@ -44,6 +44,8 @@ export class TokenManager {
       ...(keys.team && keys.team !== workspaceKey ? [keys.team] : [])
     ];
     this._memory = { access: null, refresh: null, user: null, tenant: null, workspace: null };
+    // True while another person's sign-in may be what is stored: reading then never moves a legacy key.
+    this._readOnly = () => false;
   }
 
   /** @returns {string | null} */
@@ -176,22 +178,64 @@ export class TokenManager {
 
   /**
    * `clearAll()` for a page whose browser session was taken over by another person: storage is shared between tabs, so
-   * what that person stored stays. `isOwn` says whether a stored value is this page's.
+   * what that person stored stays. Every entry of both storage areas is judged by itself, and one that stays is not
+   * touched: removing it, even for a moment, would tell the other tabs of a sign-out.
    * @private
    */
   _clearOwn(isOwn) {
+    const entries = this._judgedEntries(isOwn);
     if (this.storageType === 'memory') { this.clearAll(); return; }
-    const user = this.getUser();
-    const keepUser = user !== null && !isOwn.user(user);
-    const keep = [
-      [this.keys.access, this.getAccessToken(), token => !isOwn.token(token, keepUser)],
-      [this.keys.refresh, this.getRefreshToken(), token => !isOwn.token(token, keepUser)],
-      [this.keys.user, user && JSON.stringify(user), () => keepUser],
-      [this.keys.tenant, this.getTenantId(), () => keepUser],
-      [this.keys.workspacePreference, this.getWorkspacePreference(), () => keepUser],
-    ].filter(([, value, wanted]) => value != null && wanted(value));
-    this.clearAll();
-    for (const [key, value] of keep) this._setInStorage(key, value);
+    this._workspace = null;
+    this._workspaceRevision++;
+    for (const { area, key, own, primary } of entries) {
+      // Nothing tells whose it is: this page writes only to its own area.
+      if (!(own ?? primary)) continue;
+      try {
+        area.removeItem(key);
+      } catch { /* ignore */ }
+    }
+  }
+
+  /**
+   * Every stored entry with `own`: true, false, or null when nothing tells. An entry that names nobody goes with the
+   * user stored beside it (same area, legacy names with legacy names first), else with a token there that names someone.
+   * `isOwn.user` answers true or false, `isOwn.token` also null.
+   * @private
+   */
+  _judgedEntries(isOwn) {
+    const parse = value => { try { return JSON.parse(value); } catch { return null; } };
+    const verdictOf = ({ kind, value }) => {
+      if (kind === 'access' || kind === 'refresh') return isOwn.token(value);
+      const user = kind === 'user' ? parse(value) : null;
+      return user ? isOwn.user(user) : null;
+    };
+    const entries = this._entries().map(entry => ({ ...entry, own: verdictOf(entry) }));
+    return entries.map(entry => {
+      if (entry.own !== null) return entry;
+      const beside = entries.filter(other => other.primary === entry.primary && other.own !== null)
+        .sort((a, b) => (b.legacy === entry.legacy) - (a.legacy === entry.legacy));
+      return { ...entry, own: (beside.find(other => other.kind === 'user') ?? beside[0])?.own ?? null };
+    });
+  }
+
+  /** What is stored under every name this client knows, in both areas, read without moving a legacy key. @private */
+  _entries() {
+    if (this.storageType === 'memory') {
+      return Object.entries(this._memory).filter(([, value]) => value != null).map(([kind, value]) => (
+        { kind, value: kind === 'user' ? JSON.stringify(value) : value, legacy: false, primary: true }));
+    }
+    const names = new Map(); // key -> kind; a name used for two kinds counts once
+    for (const [kind, aliases] of Object.entries(LEGACY_KEYS)) for (const key of aliases) names.set(key, { kind, legacy: true });
+    for (const [kind, key] of Object.entries(this.keys)) names.set(key, { kind, legacy: false });
+    return [true, false].flatMap(primary => {
+      try {
+        const area = (this.storageType === 'localStorage') === primary ? localStorage : sessionStorage;
+        return [...names].map(([key, name]) => ({ ...name, key, area, primary, value: area.getItem(key) }))
+          .filter(({ value }) => value != null);
+      } catch {
+        return []; // no access to this area
+      }
+    });
   }
 
   getImpersonationState() {
@@ -221,6 +265,7 @@ export class TokenManager {
       for (const alias of aliases) {
         const legacy = primary.getItem(alias) || fallback.getItem(alias);
         if (legacy != null) {
+          if (this._readOnly()) return legacy;
           // Migrate legacy key to canonical key lazily on first read.
           this._setInStorage(key, legacy);
           try {

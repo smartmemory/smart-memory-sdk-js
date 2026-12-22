@@ -48,8 +48,11 @@ export class AuthCore {
     getLoginUrl(currentUrl: any): string;
     /** `reason: 'user'` marks an intentional sign-out (logout, account switch); default 'expired'. */
     clearLocalAuth(options?: {}): void;
-    /** Forget this page's person but not what the other person's tab stored (storage is shared between tabs). */
-    _clearOwnStorage(): void;
+    /** Which stored entries are this page's person's (storage is shared between tabs), for `TokenManager`. */
+    _ownership(): {
+        user: (user: any) => boolean;
+        token: (token: any) => boolean | null;
+    };
     /**
      * A renewal turned out to be another person's or tenant's (BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1). Nothing is sent
      * from here on until the server said who is signed in: still this person, then the page goes on. Anything else, no
@@ -77,6 +80,8 @@ export class AuthCore {
      * default workspace. No cached user means nothing to bind: not the same.
      */
     _isSameIdentity(me: any): boolean;
+    /** Ask `/auth/me` who is signed in; a cookie client asks with the cookies alone. Rejects when there is no answer. */
+    _fetchMe(): Promise<any>;
     /** @returns {Promise<boolean>} true only when the server confirmed the same person in the same tenant */
     _probeSession(key: any): Promise<boolean>;
     /**
@@ -89,20 +94,46 @@ export class AuthCore {
      *
      * The endpoint is `endpoints.logout`, by default `/auth/logout` for cookie sessions. A bearer client that names no
      * endpoint, or `logout: null`, signs out locally only, with a warning.
+     *
+     * It never ends the session of another person who signed in in another tab once this page knows of them: then it
+     * revokes only what this page itself still holds, without the cookies, signs out here and resolves. When the page's
+     * own bearer was refused and the server does not say whose cookies are left, it rejects.
+     *
+     * It also rejects while such a page holds a token whose owner cannot be told (an unreadable one, or one without a
+     * tenant): it may be this person's and live. Nothing is sent and the page keeps it, so calling again does not help.
+     * `clearLocalAuth({ reason: 'user' })` is the way out; that token then stays valid on the server until it expires.
      * @returns {Promise<void>}
      */
     logout(): Promise<void>;
     /**
-     * Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`.
-     * @returns {Promise<boolean>} true when what is left in the browser is another person's session, which stays
+     * Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`. When the
+     * cookies turn out to be another person's, that is held (`holdAccount`) and their session stays.
      */
-    _revokeServerSession(endpoint: any, session: any, checkSession: any): Promise<boolean>;
+    _revokeServerSession(endpoint: any, session: any, checkSession: any): Promise<void>;
+    /**
+     * The browser's session is another person's: revoke only what this page itself still holds, each credential alone
+     * and without the cookies, so neither the request nor its answer touches theirs. A page without any sends nothing.
+     * A token whose owner cannot be told is not sent, and may be this person's and live: throws `logout_failed`.
+     */
+    _revokeOwnCredentials(endpoint: any, session: any, checkSession: any): Promise<void>;
+    /**
+     * The tokens a held page still has: its own and the ones it would use itself, without those that name another person
+     * and a bearer known to be dead. An unreadable one beside another person's user is not proven theirs.
+     */
+    _heldTokens(session: any): {
+        access: any[];
+        refresh: any[];
+    };
+    /**
+     * Are the cookies known to be this page's person's? False when nobody is signed in with them, and when they are
+     * another person's, which is then held. Throws `logout_failed` when the server does not say.
+     */
+    _cookiesAreOwn(checkSession: any): Promise<boolean>;
+    _postRenewed(endpoint: any, session: any, renewed: any, credentials: any): Promise<void>;
     /** One logout POST: its 2xx or 401 status. Any other answer, or none, throws `logout_failed`. */
-    _postLogout(endpoint: any, headers: any): Promise<any>;
-    _renewForLogout(stored: any, checkSession: any): Promise<{
-        renewed: any;
-        othersSession: boolean;
-    }>;
+    _postLogout(endpoint: any, headers: any, credentials: any): Promise<any>;
+    /** The renewed tokens, or null when the credential is dead (401) or another person's (then held). */
+    _renewForLogout(credential: any, credentials: any): Promise<any>;
     _logoutError(why: any, status: any): APIError;
     refreshToken(): Promise<any>;
     bootstrapSession(): Promise<boolean>;

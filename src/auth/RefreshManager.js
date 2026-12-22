@@ -57,11 +57,12 @@ export class RefreshManager {
   }
 
   // Never join an ordinary refresh: its callbacks can publish identity or clear it via /auth/me.
-  refreshForLogout(refreshToken) {
-    return this.#doRefresh({ refreshToken, forLogout: true });
+  // `credentials: 'omit'` renews with the token alone: the cookies are neither sent nor replaced by the answer.
+  refreshForLogout(refreshToken, credentials) {
+    return this.#doRefresh({ refreshToken, forLogout: true, credentials });
   }
 
-  async #doRefresh({ refreshToken = this.tokenManager.getRefreshToken(), forLogout = false } = {}) {
+  async #doRefresh({ refreshToken = this.tokenManager.getRefreshToken(), forLogout = false, credentials } = {}) {
     const sessionKey = this.getSessionKey?.();
     const checkSession = () => {
       if (this.getSessionKey?.() !== sessionKey) throw new DOMException('Session changed during refresh', 'AbortError');
@@ -100,6 +101,7 @@ export class RefreshManager {
       const apiBase = typeof this.apiBaseUrl === 'function' ? this.apiBaseUrl() : this.apiBaseUrl;
       const response = await diag.guard(() => (this.fetchFn || globalThis.fetch.bind(globalThis))(`${apiBase}${this.refreshEndpoint}`, this.getRequestOptions({
         ...(this.useCookieAuth ? { credentials: 'include' } : {}),
+        ...(credentials ? { credentials } : {}),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body

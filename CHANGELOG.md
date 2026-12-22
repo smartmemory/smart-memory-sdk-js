@@ -1,3 +1,26 @@
+## Unreleased - Logout ends the session on the server, and a page that knows of another person leaves that session alone (BUG-SDK-JS-RELEASE-REVIEW-2028-1)
+
+- **Behaviour change since 2.0.23:** `logout()` now also ends the session on the server for a cookie client that names no `endpoints.logout`. In 2.0.23 such a logout only forgot the session in the browser, and the session stayed usable on the server until it expired. `endpoints.logout: null` keeps the old, local-only sign-out.
+- **Known case, two people in one browser:** when a second person signs in in another tab and the first page has not noticed it yet, a logout in the first page can sign the second person out. No data is shown or lost, and that person signs in again. For the default logout address this is new since 2.0.23, because 2.0.23 sent nothing. The service fix is BUG-AUTH-LOGOUT-NOT-BOUND-TO-PERSON-1.
+- fix(security): `logout()` in a page that knows that the browser's session now belongs to another person, or to the same person in another tenant, signs out in this page only, also when the page was signed out already. Before, it sent the logout with the other person's cookies, ended their session and removed what their tab had stored. Now what they stored stays untouched, their tabs get no sign-out signal, and the page stays stopped until someone signs in there. The next logout after that sign-in goes to the server as usual.
+- If such a page still holds a readable access or refresh token of its own person, that token alone is used to revoke that person's session. The cookies are left out of the request.
+- fix(security): after a refused access token, `logout()` asks `/auth/me` whose cookies are left before it signs out with the cookies alone. Its own person: as before. Nobody: it goes on to the renewal, as before. Another person: signed out in this page only, and `logout()` resolves.
+- **Behaviour change:** when `/auth/me` does not say whose cookies are left (an error, no answer, no user or no tenant in the answer, or a page that does not know its own user and tenant), `logout()` rejects with `detail: 'logout_failed'` and the page stays signed in, because this person's own session may still be live. Call it again to retry. This only concerns a logout whose own token or cookies were refused. An own backend for the SDK needs `/auth/me` with `id` and `tenant_id` for it.
+- A session check that failed or got no answer is not another person: the logout goes to the server as before.
+- The renewal inside `logout()` sends a stored refresh token without the cookies.
+- Known limits: a page that has not noticed the change yet still sends its first logout with the cookies, and that can end the other person's session. This holds for a cookie page without a token, and for a page whose own token is still valid, where the answer clears the shared cookies. The question to `/auth/me` and the logout after it are two requests: when someone else signs in in another tab between them, the logout still ends that person's session. Closing this needs a change in the service (BUG-AUTH-LOGOUT-NOT-BOUND-TO-PERSON-1). When the sign-ins of two people are mixed in one browser's storage, a logout can still miss an unreadable token, and the clean-up can still drop one (BUG-SDK-JS-MIXED-STORAGE-LOGOUT-1).
+- **Behaviour change:** while such a page still holds an access or refresh token whose owner cannot be told (an unreadable one, or one without a tenant), `logout()` rejects with `detail: 'logout_failed'`, sends no such token and nothing with the shared cookies, and the page keeps its state and token. This also holds while the check of who is signed in is still running. That token may be this person's and live, so calling again does not help: `clearLocalAuth({ reason: 'user' })` is the way out. It forgets the sign-in on this device only, the token stays valid on the server until it expires. A page without a token still resolves, a token that names the other person is left alone, and an access token the server just refused does not count.
+- fix(security): the clean-up of such a page judges every entry of `sessionStorage` and `localStorage` by itself, the old key names included. Before, it looked at one of the two and cleared both, so a page on `sessionStorage` could remove the sign-in another person's tab keeps in `localStorage`. What stays is neither removed nor moved to a new key name, so their tabs get no storage event.
+- types: `types/gen` regenerated. No change of the public API.
+- test: `tests/unit/auth/refreshOtherUser.test.js` and `tests/unit/auth/logout.test.js`. In `tests/unit/fetch/keepsIdentity.test.js` the stub now also answers the logout's own `/auth/me`.
+
+## Unreleased - Delete results and the create `wait` option are typed (BUG-SDK-JS-RELEASE-REVIEW-2028-1)
+
+- fix(types): `MemoryAPI.delete` is declared `delete(id: any): Promise<any>` again, as in 2.0.23, so code that reads `status`, `item_id` or the erasure fields compiles. New exported type `MemoryDeleteResult` for callers who want those fields checked. No runtime change.
+- fix(types): `MemoryCreateParams` has `wait?: 'stored' | 'extracted'`, the same values as `MemoryAPI.create`.
+- types: `types/gen` regenerated with `node scripts/build-types.mjs`. No other declaration went from `any` to `Object` since 2.0.23.
+- test: `tests/types/compat/upgrade-delete.ts` (a 2.0.23 consumer) and typed cases in `tests/types/consumer.ts`.
+
 ## Unreleased - Installing a pack can bring the packs it builds on (PACKS-BUILDS-ON-1)
 
 - feat: `OntologyAPI.installPack(pack, { bundle, expectedPlan })`. Both are sent only when given.
@@ -62,7 +85,7 @@
 - Logout recovery now keeps local identity and credentials intact on failure and waits for revocation before notifying listeners.
 - fix: a cookie logout sends POST, the cookies and the CSRF header together (the CSRF header was dropped, so the service answered 403 and the session stayed live), and uses the client's `fetchFn`.
 - fix: a cookie client that does not name `endpoints.logout` now posts to `/auth/logout`, as the README said; before, it only forgot the session locally. `logout: null` keeps a local-only sign-out. A bearer client with no endpoint still signs out locally, now with a warning.
-- fix: a stale bearer or an expired access credential no longer hides a live one: the logout is asked again with the cookies alone, then after one renewal.
+- fix: a stale bearer or an expired access credential no longer hides a live one: the logout is asked again with the cookies alone (since BUG-SDK-JS-RELEASE-REVIEW-2028-1 only when they are this person's), then after one renewal.
 - fix: `useAuthActions().login` was `undefined`. `login(currentUrl?)` (also on `useAuth()`) goes to the SSO login page and is safe as `onClick={login}`; outside sso mode it throws the `getLoginUrl()` error.
 - fix: a custom `fetchFn` that is the browser's own `fetch` no longer fails with "Illegal invocation" in `BaseAPI` calls.
 
@@ -120,7 +143,7 @@ Before, every default-configured client in one browser read and wrote the active
 
 ## Unreleased - `memories.delete` documents the erasure fields (BUG-ERASE-DURABLE-CLEANUP-1, 2026-12-10)
 
-Docs only (JSDoc on `MemoryAPI.delete`): it resolves to the service answer, which now carries `erasure_incomplete`, `erasure_pending` and `cleanup_queued`. No code change.
+JSDoc on `MemoryAPI.delete`: it resolves to the service answer, which now carries `erasure_incomplete`, `erasure_pending` and `cleanup_queued`. No runtime change. Correction: this was called docs only, but it also changed the declaration from `delete(id: any): Promise<any>` to `delete(id: string): Promise<Object>`, which stopped TypeScript code that reads the result from compiling. Put back by BUG-SDK-JS-RELEASE-REVIEW-2028-1.
 
 ## Unreleased - `client.audit`, list and export audit events (AUDIT-LOG-SDK-1, 2026-12-09)
 

@@ -123,9 +123,25 @@ export function compareRenewal(auth, token, sender = captureIdentity(auth)) {
   return now.user === sender.user && now.userTenant === sender.userTenant ? 'changed' : 'moved';
 }
 
-/** Does a readable token name another person or tenant than this page? Null for a token that names nobody. */
-export function namesOther(auth, token) {
-  return claimsOf(text(token)) ? compareRenewal(auth, token) === 'changed' : null;
+/**
+ * Is an account (`user`, `tenant`) the person of this page? `own` needs the same user and the same tenant. The tenant
+ * left in the shared storage is not asked: another tab may have put it there.
+ * @returns {'own' | 'other' | 'unknown'}
+ */
+export function whoseAccount(auth, account) {
+  const named = claimsOf(tokenOf(auth));
+  const user = text(auth.currentUser?.id) ?? named?.user ?? null;
+  const tenant = text(auth.currentUser?.tenant_id) ?? (named?.user === user ? named?.tenant : null) ?? null;
+  const other = { user: text(account?.user), tenant: text(account?.tenant) };
+  if (user === null || other.user === null) return 'unknown';
+  if (other.user !== user) return 'other';
+  if (tenant === null || other.tenant === null) return 'unknown';
+  return other.tenant === tenant ? 'own' : 'other';
+}
+
+/** Whose token is it, by what it names itself? `unknown` for one that names nobody. */
+export function whoseToken(auth, token) {
+  return whoseAccount(auth, claimsOf(text(token)?.replace(/^Bearer /, '')));
 }
 
 const userKey = auth => {

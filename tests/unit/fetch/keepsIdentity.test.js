@@ -147,7 +147,8 @@ const rows = [
   // Logout + replacement identity during a pending probe: the late 401 is ignored.
   { name: 'probe logout: replacement identity survives a late 401', run: async via => {
     const held = deferred();
-    const h = harness({ routes: { api: [401], refresh: [401], me: [held] } });
+    // The logout asks for itself whose cookies are left (nobody's); only the first check stays unanswered.
+    const h = harness({ routes: { api: [401], refresh: [401], me: [held, 401] } });
     const first = VIAS[via](h.auth).catch(() => {});
     await tick(5);
     await h.auth.logout();

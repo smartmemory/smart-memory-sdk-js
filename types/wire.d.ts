@@ -104,8 +104,24 @@ export interface MemoryCreateParams extends RequestSignalOptions {
   conversationContext?: Record<string, unknown> | null;
   embed?: boolean | null;
   extractDecisions?: boolean | null;
+  /** `'stored'` returns once the note is stored, `'extracted'` after the model reader is done. Omitted: the service default. */
+  wait?: 'stored' | 'extracted' | undefined;
   /** 1-128 chars of `[A-Za-z0-9._:-]`. Minted when omitted. */
   idempotencyKey?: string;
+}
+
+/** What `MemoryAPI.delete` resolves to. The method itself is typed `any`; name this type to have the fields checked. */
+export interface MemoryDeleteResult {
+  status: string;
+  item_id: string;
+  /** `true` when something learned from the note is not erased yet. */
+  erasure_incomplete?: boolean;
+  /** What is left: names from `learned_names`, `ontology_ids`, `content`. */
+  erasure_pending?: string[];
+  /** The service kept a cleanup record; the next delete in the workspace finishes it. Do not retry the item. */
+  cleanup_queued?: boolean;
+  garbage_collection?: any;
+  [key: string]: any;
 }
 
 /** What `MemoryAPI.update` changes. `properties`, when given, takes precedence over `content` and `metadata`. */

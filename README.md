@@ -99,6 +99,7 @@ function Dashboard() {
   const [error, setError] = useState(null);
 
   // logout() rejects when the server refused it or could not be reached: the user is still signed in.
+  // If it keeps failing, client.auth.clearLocalAuth({ reason: 'user' }) forgets the sign-in on this device only.
   const signOut = () => logout().catch(() => setError('Sign-out failed, please try again'));
 
   if (!isAuthenticated) return <LoginRedirect />;

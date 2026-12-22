@@ -34,7 +34,7 @@ function service({ bearer = null, access = false, refresh = false, override = {}
       Object.assign(live, { bearer: null, access: false, refresh: false });
       return reply(204);
     }
-    return reply(authed ? 200 : 401);
+    return authed ? reply(200, path === '/auth/me' ? { id: 'u1', tenant_id: 't1' } : {}) : reply(401);
   });
   return { live, calls, fetchFn, logouts: () => calls.filter(c => c.path === '/auth/logout') };
 }
@@ -164,7 +164,6 @@ describe('a refused or lost logout is an error and leaves the local session alon
     expect(auth.isAuthenticated()).toBe(true);
     expect(auth.tokenManager.getUser()).toEqual({ id: 'u1', tenant_id: 't1' });
     expect(auth.tokenManager.getWorkspaceId()).toBe('w1');
-    expect(s.calls.some(c => c.path === '/auth/me')).toBe(false);
     expect(s.live.refresh).toBe(true);
 
     delete override['/auth/refresh'];

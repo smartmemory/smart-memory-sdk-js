@@ -130,3 +130,22 @@ const auditCode: string | null = client.audit.errorCode(new APIError('x', 402));
 // @ts-expect-error misspelled option
 void client.audit.listEvents('ws', { limitt: 5 });
 void auditPage; void auditCode;
+
+// BUG-SDK-JS-RELEASE-REVIEW-2028-1: a named delete result has checked fields, and create options may carry `wait`.
+import type { MemoryCreateParams, MemoryDeleteResult } from '@smartmemory/sdk-js';
+import type { MemoryDeleteResult as CoreDeleteResult } from '@smartmemory/sdk-js/core';
+export async function namedDelete(): Promise<CoreDeleteResult> {
+  const deleted: MemoryDeleteResult = await client.memories.delete('mem_1');
+  const left: string[] = deleted.erasure_pending ?? [];
+  // @ts-expect-error status is a string
+  const wrong: number = deleted.status;
+  void left; void wrong; void deleted.some_newer_field;
+  return deleted;
+}
+type CreateWait = NonNullable<Parameters<MemoryAPI['create']>[0]['wait']>;
+const waitSame: [CreateWait, NonNullable<MemoryCreateParams['wait']>] extends
+  [NonNullable<MemoryCreateParams['wait']>, CreateWait] ? true : false = true;
+export const createParams: MemoryCreateParams = { content: 'x', wait: 'extracted' };
+// @ts-expect-error not a wait choice
+export const badWait: MemoryCreateParams = { content: 'x', wait: 'soon' };
+void waitSame;
