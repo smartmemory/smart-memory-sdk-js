@@ -8,7 +8,7 @@
 - The renewal inside `logout()` sends a stored refresh token without the cookies.
 - Known limits: a page that has not noticed the change yet still sends its first logout with the cookies, as before, and that can end the other person's session. This holds for a cookie page without a token, and for a page whose own token is still valid, where the answer clears the shared cookies. An unreadable token counts as the asking person's, and a page that is stopped does not send one.
 - types: `types/gen` regenerated. No change of the public API.
-- test: `tests/unit/auth/refreshOtherUser.test.js` and `tests/unit/auth/logout.test.js`.
+- test: `tests/unit/auth/refreshOtherUser.test.js` and `tests/unit/auth/logout.test.js`. In `tests/unit/fetch/keepsIdentity.test.js` the stub now also answers the logout's own `/auth/me`.
 
 ## Unreleased - Delete results and the create `wait` option are typed (BUG-SDK-JS-RELEASE-REVIEW-2028-1)
 
