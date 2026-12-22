@@ -557,6 +557,170 @@ describe.each([['another person', B], ['the same person in another tenant', A2]]
   });
 });
 
+// Fix r2, M2: a token whose owner cannot be told may be this person's and live, so no answer may say "signed out".
+describe('logout of a held page with a token whose owner cannot be told', () => {
+  const FAILED = { name: 'APIError', detail: 'logout_failed' };
+  const NO_TENANT = { id: A.id };
+  /** Page A with live tokens of its own, while the cookies are B's. */
+  function heldWith(tokens, { user = A, ...options } = {}) {
+    const page = tab({ storage: 'memory', ...options });
+    signIn(page, user, { keep: 'cookie', cookies: false });
+    if (tokens.access) { page.tokenManager.setAccessToken(tokens.access); page.currentToken = tokens.access; }
+    if (tokens.refresh) page.tokenManager.setRefreshToken(tokens.refresh);
+    Object.assign(server.jar, server.issue(B));
+    holdAccount(page);
+    return page;
+  }
+  const kept = page => [page.currentUser?.id ?? null, page.currentToken, page.tokenManager.getAccessToken(), page.tokenManager.getRefreshToken()];
+
+  it.each([
+    ['an unreadable bearer', () => ({ access: server.issue(A, { readable: false }).access })],
+    ['an unreadable refresh token', () => ({ refresh: server.issue(A, { readable: false }).refresh })],
+    ['a bearer without a tenant', () => ({ access: server.issue(NO_TENANT).access })],
+    ['a refresh token without a tenant', () => ({ refresh: server.issue(NO_TENANT).refresh })],
+    ['an unreadable bearer and a readable refresh token', () => (
+      { access: server.issue(A, { readable: false }).access, refresh: server.issue(A).refresh })],
+  ])('%s: rejected, nothing sent, page and token kept, clearLocalAuth gets out', async (_name, make) => {
+    const page = heldWith(make());
+    const before = kept(page);
+    await expect(page.logout()).rejects.toMatchObject(FAILED);
+    await expect(page.logout()).rejects.toMatchObject(FAILED);
+    expect(server.calls).toHaveLength(0);
+    expect(page.isAuthenticated()).toBe(true);
+    expect(kept(page)).toEqual(before);
+    page.clearLocalAuth({ reason: 'user' });
+    expect(kept(page)).toEqual([null, null, null, null]);
+    await page.logout();
+    expect(server.calls).toHaveLength(0);
+    expect(server.alive(B)).toBe(true);
+  });
+
+  it('a page that does not know its own tenant', async () => {
+    const page = heldWith({ access: server.issue(NO_TENANT).access }, { user: NO_TENANT });
+    await expect(page.logout()).rejects.toMatchObject(FAILED);
+    expect(server.calls).toHaveLength(0);
+  });
+
+  it('an unreadable refresh token beside the user of the other person is not proven theirs', async () => {
+    const page = heldWith({ refresh: server.issue(A, { readable: false }).refresh }, { storage: 'localStorage' });
+    localStorage.setItem('smart_memory_user', JSON.stringify(B)); // their cookie page wrote its user only
+    await expect(page.logout()).rejects.toMatchObject(FAILED);
+    expect(server.calls).toHaveLength(0);
+  });
+
+  it('while the account check is still pending', async () => {
+    const page = tab({ storage: 'memory' });
+    signIn(page, A, { readable: false });
+    page.tokenManager.setRefreshToken(null);
+    server.expireAccess();
+    Object.assign(server.jar, server.issue(B));
+    let answerProbe;
+    server.override['/auth/me'] = () => new Promise(resolve => { answerProbe = () => resolve(null); });
+    const pending = save(page).catch(error => error);
+    await vi.waitFor(() => expect(answerProbe).toBeTypeOf('function'));
+    const before = kept(page);
+    await expect(page.logout()).rejects.toMatchObject(FAILED);
+    expect(kept(page)).toEqual(before);
+    expect(server.at('/auth/logout')).toHaveLength(0);
+    answerProbe();
+    expect(await pending).toMatchObject(STOPPED);
+    expect(server.alive(B)).toBe(true);
+  });
+
+  it('the check ends while the own dead bearer is tried: the refresh token it forgot still counts', async () => {
+    const page = heldWith({ access: server.issue(A).access, refresh: server.issue(A, { readable: false }).refresh });
+    server.expireAccessOf(A);
+    server.override['/auth/logout'] = () => { page.clearLocalAuth({ reason: 'user' }); return null; };
+    await expect(page.logout()).rejects.toMatchObject(FAILED);
+    expect(server.at('/auth/logout')).toEqual([expect.objectContaining({ credentials: 'omit' })]);
+    expect(server.alive(B)).toBe(true);
+  });
+
+  it('as before: a bearer the server just refused is dead, whoever it named', async () => {
+    const page = tab({ storage: 'memory' });
+    signIn(page, A, { readable: false });
+    page.tokenManager.setRefreshToken(null);
+    server.expireAccess();
+    Object.assign(server.jar, server.issue(B));
+    await page.logout();
+    expect(page.isAuthenticated()).toBe(false);
+    expect(server.alive(B)).toBe(true);
+  });
+
+  it('as before: a stored token that names the other person is left alone, and the page signs out', async () => {
+    const page = heldWith({}, { storage: 'localStorage' });
+    const theirs = signIn(tab(), B);
+    await page.logout();
+    expect(server.calls).toHaveLength(0);
+    expect(page.isAuthenticated()).toBe(false);
+    expect(localStorage.getItem('smart_memory_refresh_token')).toBe(theirs.refresh);
+  });
+});
+
+// Fix r2, M3: one area can hold this page's sign-in and the other the other person's, under the same names.
+describe.each([['another person', B], ['the same person in another tenant', A2]])('the clean-up of a held page, beside the sign-in of %s', (_name, other) => {
+  const NAMES = { access: 'smart_memory_auth_token', refresh: 'smart_memory_refresh_token', user: 'smart_memory_user', tenant: 'smart_memory_tenant_id' };
+  const LEGACY = { access: 'sm_token', refresh: 'sm_refresh_token', user: 'sm_user', tenant: 'sm_workspace_id' };
+  /** Their sign-in as their page stored it. Written directly: the tabs of this test share one sessionStorage. */
+  function store(area, names, readable) {
+    const pair = server.issue(other, { readable });
+    area.setItem(names.access, pair.access);
+    area.setItem(names.refresh, pair.refresh);
+    area.setItem(names.user, JSON.stringify(other));
+    area.setItem(names.tenant, other.tenant_id);
+    area.setItem(names === LEGACY ? 'team_id' : 'smart_memory_workspace_preference', other.default_workspace_id);
+    return Object.keys(area).filter(key => area.getItem(key) !== null);
+  }
+  /** Names removed from or written to `area` from here on. */
+  function touched(area) {
+    const seen = [];
+    for (const method of ['removeItem', 'setItem']) {
+      const real = Storage.prototype[method];
+      vi.spyOn(Storage.prototype, method).mockImplementation(function (...args) {
+        if (this === area) seen.push(args[0]);
+        return real.apply(this, args);
+      });
+    }
+    return seen;
+  }
+
+  it.each([
+    ['sessionStorage', 'readable', NAMES, true], ['sessionStorage', 'unreadable', NAMES, false],
+    ['sessionStorage', 'readable legacy', LEGACY, true], ['sessionStorage', 'unreadable legacy', LEGACY, false],
+    ['localStorage', 'readable', NAMES, true], ['localStorage', 'unreadable legacy', LEGACY, false],
+  ])('a page on %s, their %s entries in the other area', async (storage, _kind, names, readable) => {
+    const [mineArea, theirArea] = storage === 'sessionStorage' ? [sessionStorage, localStorage] : [localStorage, sessionStorage];
+    const page = tab({ storage });
+    const mine = signIn(page, A);
+    store(theirArea, names, readable);
+    Object.assign(server.jar, server.issue(other));
+    holdAccount(page);
+    const before = { ...theirArea };
+    const changes = touched(theirArea);
+    await page.logout();
+    await page.logout(); // signed out by now
+    page.getTenantId();
+    page.clearLocalAuth({ reason: 'user' });
+    expect(changes).toEqual([]);
+    expect({ ...theirArea }).toEqual(before);
+    expect(Object.values({ ...mineArea })).toEqual([]);
+    expect(server.valid(mine.refresh)).toBe(false);
+    expect(server.alive(other)).toBe(true);
+  });
+
+  it('their legacy entries in the area of this page stay, its own go', async () => {
+    const page = tab();
+    signIn(page, A);
+    const theirs = store(localStorage, LEGACY, false).filter(key => Object.values(LEGACY).includes(key) || key === 'team_id');
+    Object.assign(server.jar, server.issue(other));
+    holdAccount(page);
+    const changes = touched(localStorage);
+    await page.logout();
+    expect(changes.filter(key => theirs.includes(key))).toEqual([]);
+    expect(Object.keys({ ...localStorage }).sort()).toEqual([...theirs].sort());
+  });
+});
+
 describe('logout of the person whose cookies they are goes to the server as before', () => {
   it('a stale bearer with the own cookies', async () => {
     const page = tab({ storage: 'memory' });
