@@ -202,6 +202,35 @@ export class MemoryAPI {
   }
 
   /**
+   * Update a memory item without `expectedRevision`: resolves to the service body as is. When the workspace holds note
+   * edits for review (`review.note_edits=review`) and the edit changes the content or memory type, that body is
+   * `{status: 'held_for_review', review_id, item_id}` and the note is unchanged: test it with {@link isHeldForReview}.
+   * A 503 `review_setting_unavailable` rejects with `ReviewSettingUnavailableError`.
+   *
+   * Stays first: without strictNullChecks, `null` and `undefined` also match the receipt signature below.
+   * `U` is the update object's own type: TypeScript then picks this signature for a variable as well as for a
+   * literal. The `Record` keeps a misspelled field refused.
+   *
+   * @template {import('../../types/wire.js').MemoryUpdateFields} U
+   * @overload
+   * @param {string} id - Memory item ID
+   * @param {U & Record<Exclude<keyof U, keyof import('../../types/wire.js').MemoryUpdateFields>, never>} updates - Update fields
+   * @param {{expectedRevision?: null|undefined, idempotencyKey?: string|undefined}} [options]
+   * @returns {Promise<Record<string, any> | import('../../types/wire.js').HeldForReviewResult>}
+   */
+  /**
+   * An `expectedRevision` typed `any` (`receipt.revision` is) resolves to a save receipt. Only `any` matches here:
+   * `any` also fits the `null` signature above, and this one is chosen over it.
+   *
+   * @template R
+   * @template {import('../../types/wire.js').MemoryUpdateFields} U
+   * @overload
+   * @param {string} id - Memory item ID
+   * @param {U & Record<Exclude<keyof U, keyof import('../../types/wire.js').MemoryUpdateFields>, never>} updates - Update fields
+   * @param {{expectedRevision: R, idempotencyKey?: string|undefined} & (0 extends (1 & R) ? unknown : never)} options
+   * @returns {Promise<import('./receipt.js').SaveReceipt>}
+   */
+  /**
    * Update a memory item, admitted edit: `expectedRevision` is sent as `expected_revision` (G131 edit precondition).
    * Resolves to a save receipt, is retried like a save under one `idempotency_key`, and a stale revision rejects with
    * `AdmissionConflictError` (`code: 'revision_conflict'`, `currentRevision`), never retried. It is never held for
@@ -211,20 +240,8 @@ export class MemoryAPI {
    * @overload
    * @param {string} id - Memory item ID
    * @param {import('../../types/wire.js').MemoryUpdateFields} updates - Update fields
-   * @param {{expectedRevision: string|number, idempotencyKey?: string}} options
+   * @param {{expectedRevision: string|number, idempotencyKey?: string|undefined}} options
    * @returns {Promise<import('./receipt.js').SaveReceipt>}
-   */
-  /**
-   * Update a memory item without `expectedRevision`: resolves to the service body as is. When the workspace holds note
-   * edits for review (`review.note_edits=review`) and the edit changes the content or memory type, that body is
-   * `{status: 'held_for_review', review_id, item_id}` and the note is unchanged: test it with {@link isHeldForReview}.
-   * A 503 `review_setting_unavailable` rejects with `ReviewSettingUnavailableError`.
-   *
-   * @overload
-   * @param {string} id - Memory item ID
-   * @param {import('../../types/wire.js').MemoryUpdateFields} updates - Update fields
-   * @param {{expectedRevision?: null, idempotencyKey?: string}} [options]
-   * @returns {Promise<Record<string, any> | import('../../types/wire.js').HeldForReviewResult>}
    */
   /**
    * Update a memory item when it is only known at run time whether there is an `expectedRevision`: resolves to either
@@ -233,7 +250,7 @@ export class MemoryAPI {
    * @overload
    * @param {string} id - Memory item ID
    * @param {import('../../types/wire.js').MemoryUpdateFields} updates - Update fields
-   * @param {{expectedRevision?: string|number|null, idempotencyKey?: string}} [options]
+   * @param {{expectedRevision?: string|number|null|undefined, idempotencyKey?: string|undefined}} [options]
    * @returns {Promise<import('./receipt.js').SaveReceipt | Record<string, any> | import('../../types/wire.js').HeldForReviewResult>}
    */
   /**
