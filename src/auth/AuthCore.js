@@ -4,8 +4,8 @@ import { RefreshManager } from './RefreshManager.js';
 import { SSOManager } from './SSOManager.js';
 import { APIError } from '../errors/APIError.js';
 import {
-  assertAccount, captureIdentity, compareRenewal, holdAccount, isHeld, namesOther, namesOwn, releaseAccount, replaceToken,
-  whoseAccount
+  assertAccount, captureIdentity, compareRenewal, holdAccount, isHeld, releaseAccount, replaceToken,
+  whoseAccount, whoseToken
 } from './requestIdentity.js';
 import * as diag from '../diagnostics.js';
 
@@ -44,6 +44,7 @@ export class AuthCore {
       keys: config.tokenKeys,
       persistWorkspace: config.persistWorkspace
     });
+    this.tokenManager._readOnly = () => !!isHeld(this);
 
     // Only set up refresh manager for non-apiKey modes
     if (this.mode !== 'apiKey') {
@@ -243,6 +244,7 @@ export class AuthCore {
   /** `reason: 'user'` marks an intentional sign-out (logout, account switch); default 'expired'. */
   clearLocalAuth(options = {}) {
     this.#logoutRetry = null;
+    this.#refusedBearer = null;
     this.sessionRevision++;
     this.connection.signedOut({ reason: options.reason });
     // API key mode: just clear the key
@@ -253,7 +255,7 @@ export class AuthCore {
       return;
     }
     const held = isHeld(this);
-    if (held) this._clearOwnStorage();
+    if (held) this.tokenManager._clearOwn(this._ownership());
     else this.tokenManager.clearAll();
     this.currentUser = null;
     this.currentToken = null;
@@ -261,16 +263,17 @@ export class AuthCore {
     this.notifyListeners();
   }
 
-  /** Forget this page's person but not what the other person's tab stored (storage is shared between tabs). */
-  _clearOwnStorage() {
-    const { currentUser: shown, currentToken: token } = this;
-    const differs = (a, b) => a != null && b != null && String(a) !== String(b);
-    const nobody = !shown && !token; // cleared before: whatever is stored now is someone else's
-    this.tokenManager._clearOwn({
-      user: user => !nobody && !differs(user?.id, shown?.id) && !differs(user?.tenant_id, shown?.tenant_id),
-      // A token that names nobody goes with the user stored beside it.
-      token: (stored, othersUser) => !nobody && (stored === token || !(namesOther(this, stored) ?? othersUser)),
-    });
+  /** Which stored entries are this page's person's (storage is shared between tabs), for `TokenManager`. */
+  _ownership() {
+    const nobody = !this.currentUser && !this.currentToken; // cleared before: whatever is stored now is someone else's
+    return {
+      user: user => !nobody && whoseAccount(this, { user: user.id, tenant: user.tenant_id }) !== 'other',
+      token: token => {
+        if (nobody) return false;
+        if (token === this.currentToken) return true;
+        return { own: true, other: false, unknown: null }[whoseToken(this, token)];
+      },
+    };
   }
 
   /**
@@ -415,6 +418,10 @@ export class AuthCore {
    * It never ends the session of another person who signed in in another tab once this page knows of them: then it
    * revokes only what this page itself still holds, without the cookies, signs out here and resolves. When the page's
    * own bearer was refused and the server does not say whose cookies are left, it rejects.
+   *
+   * It also rejects while such a page holds a token whose owner cannot be told (an unreadable one, or one without a
+   * tenant): it may be this person's and live. Nothing is sent and the page keeps it, so calling again does not help.
+   * `clearLocalAuth({ reason: 'user' })` is the way out; that token then stays valid on the server until it expires.
    * @returns {Promise<void>}
    */
   async logout() {
@@ -448,9 +455,11 @@ export class AuthCore {
     // A failed revoke may have rotated a single-use refresh token. Keep it private to this session's retry.
     const retry = this.#retryOf(session);
     // 1. With everything this client holds. The service judges a bearer before any cookie.
-    const headers = this._authHeadersFor(retry?.accessToken ?? this.currentToken);
+    const bearer = retry?.accessToken ?? this.currentToken;
+    const headers = this._authHeadersFor(bearer);
     if (await this._postLogout(endpoint, headers, retry?.credentials) !== 401) return;
     checkSession();
+    this.#refusedBearer = bearer;
     // 2. A stale bearer hides a live cookie session: ask again with the cookies alone, if they are this person's.
     if (this.useCookieAuth && Object.keys(headers).length > 0) {
       const own = await this._cookiesAreOwn(checkSession);
@@ -478,20 +487,45 @@ export class AuthCore {
   /**
    * The browser's session is another person's: revoke only what this page itself still holds, each credential alone
    * and without the cookies, so neither the request nor its answer touches theirs. A page without any sends nothing.
+   * A token whose owner cannot be told is not sent, and may be this person's and live: throws `logout_failed`.
    */
   async _revokeOwnCredentials(endpoint, session, checkSession) {
-    const retry = this.#retryOf(session);
-    const bearer = retry?.accessToken ?? this.currentToken;
-    if (namesOwn(this, bearer)) {
+    // Read before the first send: a session check still under way may clear this page meanwhile.
+    const { access, refresh } = this._heldTokens(session);
+    const known = tokens => tokens.every(token => whoseToken(this, token) === 'own');
+    const refreshKnown = known(refresh); // judged now for the same reason
+    const refuse = () => this._logoutError('this page holds a token whose owner is not known; clearLocalAuth() forgets it here', 0);
+    if (!known(access)) throw refuse();
+    for (const bearer of access) {
       // An accepted one revokes every refresh token of this person too.
       if (await this._postLogout(endpoint, this._authHeadersFor(bearer), 'omit') !== 401) return;
       checkSession();
     }
-    const stored = retry?.refreshToken ?? this.tokenManager.getRefreshToken();
-    if (!namesOwn(this, stored)) return;
-    const renewed = await this._renewForLogout(stored, 'omit');
-    checkSession();
-    if (renewed) await this._postRenewed(endpoint, session, renewed, 'omit');
+    if (!refreshKnown) throw refuse();
+    for (const token of refresh) {
+      const renewed = await this._renewForLogout(token, 'omit');
+      checkSession();
+      if (renewed) return this._postRenewed(endpoint, session, renewed, 'omit');
+    }
+  }
+
+  /**
+   * The tokens a held page still has: its own and the ones it would use itself, without those that name another person
+   * and a bearer known to be dead. An unreadable one beside another person's user is not proven theirs.
+   */
+  _heldTokens(session) {
+    if (!this.currentUser && !this.currentToken) return { access: [], refresh: [] }; // signed out: nothing stored is its own
+    const retry = this.#retryOf(session);
+    const stored = this.tokenManager._judgedEntries(this._ownership());
+    const pick = (kind, renewed, shown, used) => {
+      const own = stored.filter(entry => entry.kind === kind && entry.own !== false).map(({ value }) => value);
+      return [...new Set(renewed ? [renewed] : [shown, used, ...own])]
+        .filter(token => token && token !== this.#refusedBearer && whoseToken(this, token) !== 'other');
+    };
+    return {
+      access: pick('access', retry?.accessToken, this.currentToken, this.tokenManager.getAccessToken()),
+      refresh: pick('refresh', retry?.refreshToken, null, this.tokenManager.getRefreshToken()),
+    };
   }
 
   /**
@@ -542,6 +576,9 @@ export class AuthCore {
   }
 
   #logoutRetry = null;
+
+  /** A bearer the logout endpoint answered with 401: dead, whoever it named. */
+  #refusedBearer = null;
 
   /** The renewed tokens, or null when the credential is dead (401) or another person's (then held). */
   async _renewForLogout(credential, credentials) {

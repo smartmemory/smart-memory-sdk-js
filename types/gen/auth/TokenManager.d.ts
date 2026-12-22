@@ -40,6 +40,7 @@ export class TokenManager {
         tenant: null;
         workspace: null;
     };
+    _readOnly: () => boolean;
     /** @returns {string | null} */
     getAccessToken(): string | null;
     setAccessToken(token: any): void;
@@ -70,14 +71,22 @@ export class TokenManager {
     /** @param {string | null | undefined} teamId */
     setTeamId(teamId: string | null | undefined): void;
     clearAll(): void;
-    /** Never touches a key in `keep`: removing it, even for a moment, would tell the other tabs of a sign-out. @private */
-    private _clearExcept;
     /**
      * `clearAll()` for a page whose browser session was taken over by another person: storage is shared between tabs, so
-     * what that person stored stays. `isOwn` says whether a stored value is this page's.
+     * what that person stored stays. Every entry of both storage areas is judged by itself, and one that stays is not
+     * touched: removing it, even for a moment, would tell the other tabs of a sign-out.
      * @private
      */
     private _clearOwn;
+    /**
+     * Every stored entry with `own`: true, false, or null when nothing tells. An entry that names nobody goes with the
+     * user stored beside it (same area, legacy names with legacy names first), else with a token there that names someone.
+     * `isOwn.user` answers true or false, `isOwn.token` also null.
+     * @private
+     */
+    private _judgedEntries;
+    /** What is stored under every name this client knows, in both areas, read without moving a legacy key. @private */
+    private _entries;
     getImpersonationState(): {
         email: string;
     } | null;

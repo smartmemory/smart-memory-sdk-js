@@ -48,8 +48,11 @@ export class AuthCore {
     getLoginUrl(currentUrl: any): string;
     /** `reason: 'user'` marks an intentional sign-out (logout, account switch); default 'expired'. */
     clearLocalAuth(options?: {}): void;
-    /** Forget this page's person but not what the other person's tab stored (storage is shared between tabs). */
-    _clearOwnStorage(): void;
+    /** Which stored entries are this page's person's (storage is shared between tabs), for `TokenManager`. */
+    _ownership(): {
+        user: (user: any) => boolean;
+        token: (token: any) => boolean | null;
+    };
     /**
      * A renewal turned out to be another person's or tenant's (BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1). Nothing is sent
      * from here on until the server said who is signed in: still this person, then the page goes on. Anything else, no
@@ -95,6 +98,10 @@ export class AuthCore {
      * It never ends the session of another person who signed in in another tab once this page knows of them: then it
      * revokes only what this page itself still holds, without the cookies, signs out here and resolves. When the page's
      * own bearer was refused and the server does not say whose cookies are left, it rejects.
+     *
+     * It also rejects while such a page holds a token whose owner cannot be told (an unreadable one, or one without a
+     * tenant): it may be this person's and live. Nothing is sent and the page keeps it, so calling again does not help.
+     * `clearLocalAuth({ reason: 'user' })` is the way out; that token then stays valid on the server until it expires.
      * @returns {Promise<void>}
      */
     logout(): Promise<void>;
@@ -106,8 +113,17 @@ export class AuthCore {
     /**
      * The browser's session is another person's: revoke only what this page itself still holds, each credential alone
      * and without the cookies, so neither the request nor its answer touches theirs. A page without any sends nothing.
+     * A token whose owner cannot be told is not sent, and may be this person's and live: throws `logout_failed`.
      */
     _revokeOwnCredentials(endpoint: any, session: any, checkSession: any): Promise<void>;
+    /**
+     * The tokens a held page still has: its own and the ones it would use itself, without those that name another person
+     * and a bearer known to be dead. An unreadable one beside another person's user is not proven theirs.
+     */
+    _heldTokens(session: any): {
+        access: any[];
+        refresh: any[];
+    };
     /**
      * Are the cookies known to be this page's person's? False when nobody is signed in with them, and when they are
      * another person's, which is then held. Throws `logout_failed` when the server does not say.
