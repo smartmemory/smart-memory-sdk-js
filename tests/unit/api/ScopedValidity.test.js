@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { MemoryAPI } from '../../../src/api/MemoryAPI.js';
 import { DecisionAPI } from '../../../src/api/DecisionAPI.js';
 import { BaseAPI } from '../../../src/api/BaseAPI.js';
-import { APIError } from '../../../src/errors/APIError.js';
+import { APIError, DecisionHistoryProtectedError } from '../../../src/errors/APIError.js';
 
 // Anchored assignments are consumed by docs/contract-consumers.json's pin scanner.
 let SCOPED_VALIDITY_VERSION, FIXTURES_DIGEST;
@@ -195,13 +195,18 @@ describe.skipIf(noServiceOnRunner)('real local service golden', { timeout: 30000
       expect(found.results.map(r => r.item_id)).not.toContain(receipt.new_item_id);
     }
   });
-  it('G12 transaction time chooses the schedule revision independently of validAt', async () => {
+  // A general edit may not change a decision's schedule since DECISION-DOOR-1. Reading an earlier schedule revision needs
+  // a route that corrects one (BUG-DECISION-GO-LIVE-DATE-NOT-CORRECTABLE-1).
+  it('G12 a general edit of the schedule is refused by name and changes nothing, now or as of before', async () => {
     const before = new Date();
-    await memory.update(ids.v2, { properties: { scope_go_lives: [{ scope: { site: 'A' }, valid_from: '2026-02-10T00:00:00Z' }, fixture.versions[1].scope_go_lives[1]] } });
-    for (const [asOf, version] of [[before, 'v2'], [new Date(), 'v1']]) {
-      expect((await decisions.get(ids.v1, { ...opts('A'), asOf })).decision_id).toBe(ids[version]);
+    const correction = [{ scope: { site: 'A' }, valid_from: '2026-02-10T00:00:00Z' }, fixture.versions[1].scope_go_lives[1]];
+    const refused = await memory.update(ids.v2, { properties: { scope_go_lives: correction } }).catch(error => error);
+    expect(refused).toBeInstanceOf(DecisionHistoryProtectedError);
+    expect(refused.status).toBe(409);
+    for (const asOf of [before, new Date()]) {
+      expect((await decisions.get(ids.v1, { ...opts('A'), asOf })).decision_id).toBe(ids.v2);
       const found = await memory.search('*', { topK: 1, memoryType: 'decision', ...opts('A'), asOfDate: asOf });
-      expect(found.results.map(r => r.item_id)).toEqual([ids[version]]);
+      expect(found.results.map(r => r.item_id)).toEqual([ids.v2]);
     }
   });
   it('G08 legacy global replacements and omitted qualifiers remain compatible', async () => {

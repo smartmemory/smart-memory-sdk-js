@@ -1,3 +1,7 @@
+## Unreleased - The scoped validity golden test matches the service (SDK-JS-2-0-28-PUBLISH)
+
+- test: G12 of `tests/unit/api/ScopedValidity.test.js` expects the service's refusal (`DecisionHistoryProtectedError`, 409) of a general edit of a decision's go-live dates. The service refuses it since DECISION-DOOR-1. No change of the SDK.
+
 ## Unreleased - Logout ends the session on the server, and a page that knows of another person leaves that session alone (BUG-SDK-JS-RELEASE-REVIEW-2028-1)
 
 - **Behaviour change since 2.0.23:** `logout()` now also ends the session on the server for a cookie client that names no `endpoints.logout`. In 2.0.23 such a logout only forgot the session in the browser, and the session stayed usable on the server until it expired. `endpoints.logout: null` keeps the old, local-only sign-out.
