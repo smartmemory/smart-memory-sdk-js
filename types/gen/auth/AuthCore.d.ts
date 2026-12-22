@@ -48,6 +48,15 @@ export class AuthCore {
     getLoginUrl(currentUrl: any): string;
     /** `reason: 'user'` marks an intentional sign-out (logout, account switch); default 'expired'. */
     clearLocalAuth(options?: {}): void;
+    /** Forget this page's person but not what the other person's tab stored (storage is shared between tabs). */
+    _clearOwnStorage(): void;
+    /**
+     * A renewal turned out to be another person's or tenant's (BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1). Nothing is sent
+     * from here on until the server said who is signed in: still this person, then the page goes on. Anything else, no
+     * answer included, ends signed out in this page only.
+     */
+    _settleAccount(): Promise<void>;
+    _signOutChangedAccount(): void;
     /**
      * Clear local identity only when the server does not confirm it: the refresh
      * was refused AND `/auth/me` answers 401/403, a documented identity-gone 404,
@@ -68,7 +77,8 @@ export class AuthCore {
      * default workspace. No cached user means nothing to bind: not the same.
      */
     _isSameIdentity(me: any): boolean;
-    _probeSession(key: any): Promise<void>;
+    /** @returns {Promise<boolean>} true only when the server confirmed the same person in the same tenant */
+    _probeSession(key: any): Promise<boolean>;
     /**
      * Sign out. The server session is revoked first, and local identity is cleared only once the server accepted the
      * logout or refused every credential this client holds (nothing left to revoke).
@@ -82,11 +92,17 @@ export class AuthCore {
      * @returns {Promise<void>}
      */
     logout(): Promise<void>;
-    /** Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`. */
-    _revokeServerSession(endpoint: any, session: any, checkSession: any): Promise<void>;
+    /**
+     * Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`.
+     * @returns {Promise<boolean>} true when what is left in the browser is another person's session, which stays
+     */
+    _revokeServerSession(endpoint: any, session: any, checkSession: any): Promise<boolean>;
     /** One logout POST: its 2xx or 401 status. Any other answer, or none, throws `logout_failed`. */
     _postLogout(endpoint: any, headers: any): Promise<any>;
-    _renewForLogout(stored: any, checkSession: any): Promise<any>;
+    _renewForLogout(stored: any, checkSession: any): Promise<{
+        renewed: any;
+        othersSession: boolean;
+    }>;
     _logoutError(why: any, status: any): APIError;
     refreshToken(): Promise<any>;
     bootstrapSession(): Promise<boolean>;

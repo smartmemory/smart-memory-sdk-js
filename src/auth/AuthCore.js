@@ -3,7 +3,9 @@ import { TokenManager } from './TokenManager.js';
 import { RefreshManager } from './RefreshManager.js';
 import { SSOManager } from './SSOManager.js';
 import { APIError } from '../errors/APIError.js';
-import { replaceToken } from './requestIdentity.js';
+import {
+  assertAccount, captureIdentity, compareRenewal, holdAccount, isHeld, namesOther, releaseAccount, replaceToken
+} from './requestIdentity.js';
 import * as diag from '../diagnostics.js';
 
 // `/auth/me` 404 details that mean the identity itself is gone (smart-memory-service
@@ -54,6 +56,9 @@ export class AuthCore {
         fetchFn: config.fetchFn,
         connection: this.connection,
         getSessionKey: () => JSON.stringify([this.sessionRevision, this.currentToken, this.tokenManager.getWorkspaceId()]),
+        captureSender: () => captureIdentity(this),
+        compareToken: (token, sender) => compareRenewal(this, token, sender),
+        onAccountChanged: () => this._settleAccount(),
         onTokenRefreshed: (token) => {
           this.tokenEpoch++;
           replaceToken(this, token);
@@ -175,6 +180,7 @@ export class AuthCore {
     const selection = this.tokenManager.getWorkspaceRevision();
     let response;
     try {
+      assertAccount(this);
       const headers = { ...this.getAuthHeaders(), 'X-Workspace-Id': preference };
       response = await diag.guard(() => (this.config.fetchFn || globalThis.fetch.bind(globalThis))(
         `${this.apiBaseUrl}/memory/workspaces/${encodeURIComponent(preference)}`,
@@ -245,10 +251,48 @@ export class AuthCore {
       this.notifyListeners();
       return;
     }
-    this.tokenManager.clearAll();
+    const held = isHeld(this);
+    if (held) this._clearOwnStorage();
+    else this.tokenManager.clearAll();
     this.currentUser = null;
     this.currentToken = null;
+    if (held) holdAccount(this); // goes on for the signed-out page, until someone signs in here
     this.notifyListeners();
+  }
+
+  /** Forget this page's person but not what the other person's tab stored (storage is shared between tabs). */
+  _clearOwnStorage() {
+    const { currentUser: shown, currentToken: token } = this;
+    const differs = (a, b) => a != null && b != null && String(a) !== String(b);
+    const nobody = !shown && !token; // cleared before: whatever is stored now is someone else's
+    this.tokenManager._clearOwn({
+      user: user => !nobody && !differs(user?.id, shown?.id) && !differs(user?.tenant_id, shown?.tenant_id),
+      // A token that names nobody goes with the user stored beside it.
+      token: (stored, othersUser) => !nobody && (stored === token || !(namesOther(this, stored) ?? othersUser)),
+    });
+  }
+
+  /**
+   * A renewal turned out to be another person's or tenant's (BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1). Nothing is sent
+   * from here on until the server said who is signed in: still this person, then the page goes on. Anything else, no
+   * answer included, ends signed out in this page only.
+   */
+  async _settleAccount() {
+    const hold = holdAccount(this);
+    // Not `clearIfSessionLost()`: a check that is already under way may have been answered before the change.
+    const confirmed = await this._probeSession(this._sessionSnapshot());
+    if (isHeld(this) !== hold) return; // signed out by the check, or signed in anew meanwhile
+    if (confirmed) releaseAccount(this);
+    else this._signOutChangedAccount();
+  }
+
+  /** The `sessionRevision` right after this page was signed out because the session is another person's. */
+  #changedRevision = null;
+
+  _signOutChangedAccount() {
+    if (this.currentUser && !isHeld(this)) holdAccount(this);
+    this.clearLocalAuth({ reason: 'user' });
+    this.#changedRevision = this.sessionRevision;
   }
 
   /**
@@ -296,6 +340,7 @@ export class AuthCore {
     return tenants.every(tenant => String(me.tenant_id) === String(tenant));
   }
 
+  /** @returns {Promise<boolean>} true only when the server confirmed the same person in the same tenant */
   async _probeSession(key) {
     const controller = new AbortController();
     const timeoutMs = this.config.sessionCheckTimeoutMs ?? SESSION_CHECK_TIMEOUT_MS;
@@ -319,25 +364,25 @@ export class AuthCore {
       })]);
     } catch (error) {
       diag.warn('[auth] Session check failed; keeping local identity', error);
-      return;
+      return false;
     } finally {
       clearTimeout(timer);
     }
     // Superseded by a refresh, bootstrap, logout or tenant/workspace change meanwhile.
-    if (this._sessionSnapshot() !== key) return;
+    if (this._sessionSnapshot() !== key) return false;
     const { response, body } = result;
     const status = response?.status;
     if (status === 401 || status === 403 || (status === 404 && IDENTITY_GONE_404.has(body?.detail))) {
       this.clearLocalAuth();
-      return;
+      return false;
     }
-    if (!response?.ok) return;
+    if (!response?.ok) return false;
     if (!this._isSameIdentity(body)) {
       // Another principal or org now owns the session: never carry the old
       // user, roles, tenant, workspace or refresh token over to it.
       diag.warn('[auth] Session belongs to a different user or tenant; signing out');
-      this.clearLocalAuth({ reason: 'user' });
-      return;
+      this._signOutChangedAccount();
+      return false;
     }
     if (this.useCookieAuth && this.currentToken) {
       // The cookie session is valid: stop sending the rejected bearer.
@@ -345,6 +390,7 @@ export class AuthCore {
       replaceToken(this, null);
       this.notifyListeners();
     }
+    return true;
   }
 
   /**
@@ -369,8 +415,14 @@ export class AuthCore {
         const checkSession = () => {
           if (session !== this._credentialSnapshot()) throw this._logoutError('Session changed', 0);
         };
-        await this._revokeServerSession(endpoint, session, checkSession);
-        checkSession();
+        if (isHeld(this) && this.isAuthenticated()) {
+          diag.warn('[auth] The session belongs to a different user or tenant; signed out in this page only');
+        } else {
+          const othersSession = await this._revokeServerSession(endpoint, session, checkSession);
+          checkSession();
+          if (othersSession) holdAccount(this);
+          else releaseAccount(this);
+        }
       } else {
         diag.warn('[auth] No logout endpoint configured; signed out locally, the server session was not revoked');
       }
@@ -378,7 +430,10 @@ export class AuthCore {
     this.clearLocalAuth({ reason: 'user' });
   }
 
-  /** Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`. */
+  /**
+   * Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`.
+   * @returns {Promise<boolean>} true when what is left in the browser is another person's session, which stays
+   */
   async _revokeServerSession(endpoint, session, checkSession) {
     // A failed revoke may have rotated a single-use refresh token. Keep it private to this session's retry.
     const retry = this.#logoutRetry?.session === session ? this.#logoutRetry : null;
@@ -391,18 +446,19 @@ export class AuthCore {
       status = await this._postLogout(endpoint, {});
     }
     // 3. An expired access credential can leave a live refresh credential behind: renew once, then revoke.
-    if (status !== 401) return;
-    const renewed = await this._renewForLogout(retry?.refreshToken ?? this.tokenManager.getRefreshToken(), checkSession);
+    if (status !== 401) return false;
+    const { renewed, othersSession } = await this._renewForLogout(retry?.refreshToken ?? this.tokenManager.getRefreshToken(), checkSession);
     checkSession();
     if (renewed) {
       this.#logoutRetry = { session, ...renewed };
       status = await this._postLogout(endpoint, this._authHeadersFor(renewed.accessToken));
       if (status === 401) throw this._logoutError('HTTP 401', 401);
-    } else if (this.useCookieAuth) {
+    } else if (this.useCookieAuth && !othersSession) {
       // Every credential was refused. Another tab may have rotated the cookies meanwhile, so they are tried once more;
       // a 401 here is the end state: nothing authenticates.
       await this._postLogout(endpoint, {});
     }
+    return othersSession;
   }
 
   /** One logout POST: its 2xx or 401 status. Any other answer, or none, throws `logout_failed`. */
@@ -426,17 +482,19 @@ export class AuthCore {
     // Try the cookie alone after a stored credential is refused, without deleting either credential.
     const candidates = stored ? [stored] : [];
     if (this.useCookieAuth) candidates.push(null);
+    let othersSession = false;
     for (const credential of candidates) {
       checkSession();
       try {
-        return await this.refreshManager.refreshForLogout(credential);
+        return { renewed: await this.refreshManager.refreshForLogout(credential), othersSession };
       } catch (error) {
+        if (error?.detail === 'account_changed') { othersSession = true; continue; }
         // Only a 401 proves the credential dead: a 403 can be a CSRF refusal, anything else is no answer.
         const status = error?.status ?? 0; // diag-door: sdk-made-only
         if (status !== 401) throw this._logoutError(diag.describe(error), status);
       }
     }
-    return null;
+    return { renewed: null, othersSession };
   }
 
   _logoutError(why, status) {
@@ -452,6 +510,7 @@ export class AuthCore {
     if (!this.refreshManager) {
       throw new Error('Token refresh not available in this mode');
     }
+    assertAccount(this); // a page signed out for another person's session does not renew that session
     const token = await this.refreshManager.refresh();
     return token;
   }
@@ -461,7 +520,7 @@ export class AuthCore {
       return false;
     }
     // A sign-out while this runs wins: nothing answered for the old session is applied (fix r1, same class as M1).
-    const revision = this.sessionRevision;
+    let revision = this.sessionRevision;
     try {
       const meUrl = `${this.apiBaseUrl}/auth/me`;
       let response = await fetch( // diag-door: throw-discarded
@@ -491,9 +550,15 @@ export class AuthCore {
             meUrl,
             this.getRequestOptions({ method: 'GET', headers: this.getAuthHeaders() })
           );
-        } catch {
+        } catch (error) {
           // Refresh failed (missing/invalid sm_refresh_token). Fall through to
           // return false below; onRefreshFailed has already cleared local state.
+          // Another person's session: this page was signed out, so now take on whoever the cookies name, as a whole.
+          if (error?.detail === 'account_changed'
+            && (this.sessionRevision === revision || this.sessionRevision === this.#changedRevision)) {
+            revision = this.sessionRevision;
+            response = await fetch(meUrl, this.getRequestOptions({ method: 'GET', headers: {} })); // diag-door: throw-discarded
+          }
         }
       }
 

@@ -1,3 +1,14 @@
+## Unreleased - A renewed sign-in belongs to the same person (BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1)
+
+- fix(security): two tabs of one browser share the cookies and the stored refresh token. When another person, or the same person in another tenant, signed in in the second tab, a renewal in the first tab was answered with that session, and the first page kept showing one person while it sent as the other. The SDK now compares a renewed token with the person and tenant of the page before it is stored, published or used. A foreign one is dropped and every waiting request ends as an `AbortError` with `detail: 'account_changed'`.
+- The page then asks `/auth/me` who is signed in, and sends nothing until that is answered. Still the same person: it goes on. Anything else, no answer included: it is signed out in this page only. `logout` is not called, the other tab stays signed in, and what that tab stored is kept. After such a sign-out `createAuthFetch`, the interceptor and `BaseAPI` send nothing until someone is signed in in this page. `bootstrapSession()` takes on the session of the cookies as a whole.
+- fix(security): a stored refresh token that names another person is not spent. A cookie client renews with its cookie alone instead.
+- fix(security): the renewal inside `logout()` never uses or ends another person's session, and a session check that finds another person stops later sends in the same way.
+- A token that names nobody (unreadable) counts as the asking person's, as before. A page that knows no user (first load) renews as before.
+- Known limit: a cookie page without any token cannot see that the cookies changed hands until its next renewal or session check.
+- types: `types/gen` regenerated. No change of the public API.
+- test: `tests/unit/auth/refreshOtherUser.test.js` (two clients on one cookie jar and one storage).
+
 ## Unreleased - A request is never sent again for another person (BUG-SDK-RESEND-OTHER-USER-1)
 
 - fix(security): after a 401 the SDK sends a request again only when the same person, in the same tenant and the same session, is still signed in. Before, only the workspace was compared, so a request of one person could go out again with the sign-in of another person of that workspace. Such a request now ends as an `AbortError`, as it already did for a changed workspace, with the fixed `detail: 'account_changed'` and the message "Signed out or signed in as someone else, nothing was sent again", so a page can tell it from a cancelled request and show it. Covers `createAuthFetch`, the interceptor and `BaseAPI` (`request`, `getConditional`, `requestBinary`).

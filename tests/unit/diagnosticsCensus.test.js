@@ -45,7 +45,7 @@ const ALLOWED = {
   'src/api/VectorAPI.js sdk-made-or-caller-reason': 2,
   'src/api/awaitReceipt.js sdk-made-or-caller-reason': 2,
   'src/api/submit.js sdk-made-or-caller-reason': 4,
-  'src/auth/AuthCore.js throw-discarded': 4,
+  'src/auth/AuthCore.js throw-discarded': 5, // the 5th: bootstrapSession asks who the cookies name after an account change
   'src/auth/RefreshManager.js sdk-made-only': 2,
   'src/auth/clerkWeb.js throw-discarded': 1,
   'src/errors/APIError.js scrubbed-service-text': 1,
