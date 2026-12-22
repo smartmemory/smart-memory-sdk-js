@@ -1,7 +1,7 @@
 import { fetchWithRecovery } from '../fetch/recovery.js';
 import { isCallerReason, throwIfAborted } from './abort.js';
 import * as diag from '../diagnostics.js';
-import { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError } from '../errors/APIError.js';
+import { APIError, ConflictCheckUndecidedError, DecisionConflictError, DecisionHistoryProtectedError, ReviewSettingUnavailableError } from '../errors/APIError.js';
 
 function isRawBody(body) {
   return (typeof FormData !== 'undefined' && body instanceof FormData) ||
@@ -285,6 +285,8 @@ export class BaseAPI {
       error = new ConflictCheckUndecidedError(message, errorData);
     } else if (response.status === 409 && errorData?.detail?.error_code === DecisionConflictError.code) {
       error = new DecisionConflictError(message, errorData);
+    } else if (response.status === 503 && (errorData?.error_code ?? errorData?.detail?.error_code) === ReviewSettingUnavailableError.code) {
+      error = new ReviewSettingUnavailableError(message, errorData);
     } else {
       error = new APIError(message, response.status, errorData);
     }

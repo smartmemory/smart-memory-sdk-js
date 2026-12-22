@@ -5,7 +5,7 @@
 
 export type {
   FetchFn, SmartMemoryClientConfig, RequestSignalOptions, PolicyEnforcementEvent, PolicyEnforcementEventResult,
-  PolicyVerdict, PolicyVerdictSource, MemoryCreateParams, MemorySearchParams,
+  PolicyVerdict, PolicyVerdictSource, MemoryCreateParams, MemorySearchParams, HeldForReviewResult,
 } from './wire.js';
 
 /** Instance type of `client.policy`. The class itself is not a package export. */
