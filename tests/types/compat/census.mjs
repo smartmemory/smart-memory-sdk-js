@@ -40,10 +40,11 @@ export function census(packageDir) {
         const key = `${prefix}.${name}`;
         put(key, t, p);
         if (isPrivate(p)) continue;
-        const sigs = t.getCallSignatures();
-        if (sigs.length === 1) {
-          put(`${key}()`, checker.getReturnTypeOfSignature(sigs[0]));
-          sigs[0].getParameters().forEach((q, i) => put(`${key}(#${i})`, checker.getTypeOfSymbolAtLocation(q, at), q));
+        // An overloaded method is read by its last signature, the one `Parameters` and `ReturnType` see.
+        const sig = t.getCallSignatures().at(-1);
+        if (sig) {
+          put(`${key}()`, checker.getReturnTypeOfSignature(sig));
+          sig.getParameters().forEach((q, i) => put(`${key}(#${i})`, checker.getTypeOfSymbolAtLocation(q, at), q));
         }
       }
     };

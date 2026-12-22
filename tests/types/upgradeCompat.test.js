@@ -61,6 +61,17 @@ describe('2.0.11 typed consumers upgrade to the candidate', () => {
     expect(check(candDir, [...UPGRADE, 'additions.ts', '../consumer.ts'])).toEqual([]);
   }, 120_000);
 
+  // BUG-SDK-JS-UPDATE-RECEIPT-TYPE-1 fix r1: the same consumers with exactOptionalPropertyTypes.
+  const EXACT = { exactOptionalPropertyTypes: true };
+
+  it.skipIf(!hasBase)('the upgrade consumers compile against 2.0.11 with exactOptionalPropertyTypes', () => {
+    expect(check(baseDir, UPGRADE, EXACT)).toEqual([]);
+  }, 120_000);
+
+  it('the upgrade consumers, added members and policy consumer compile against the candidate with exactOptionalPropertyTypes', () => {
+    expect(check(candDir, [...UPGRADE, 'additions.ts', '../consumer.ts'], EXACT)).toEqual([]);
+  }, 120_000);
+
   it('the consumers are not vacuous: the added members do not compile against 2.0.11', () => {
     if (!hasBase) return;
     const diags = check(baseDir, ['additions.ts']);

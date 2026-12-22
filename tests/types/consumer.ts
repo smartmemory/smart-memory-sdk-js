@@ -1,5 +1,5 @@
 import { SmartMemoryClient, APIError, MemoryAPI, SaveReceipt, newIdempotencyKey, awaitReceipt, AuthCore, createApiBaseUrl } from '@smartmemory/sdk-js';
-import type { PolicyEnforcementEvent } from '@smartmemory/sdk-js';
+import type { HeldForReviewResult, PolicyEnforcementEvent } from '@smartmemory/sdk-js';
 import {
   SmartMemoryClient as CoreClient, APIError as CoreError, newIdempotencyKey as coreKey, awaitReceipt as coreAwait,
   AuthCore as CoreAuth, BaseAPI, MemoryAPI as CoreMemoryAPI, SaveReceipt as CoreReceipt,
@@ -59,6 +59,41 @@ const mem2: CoreMemoryAPI = new CoreMemoryAPI(baseApi);
 const rec: SaveReceipt = new SaveReceipt({ run_id: null, status_url: null });
 const rec2: CoreReceipt = new CoreReceipt({});
 void mem; void mem2; void rec; void rec2;
+
+// BUG-SDK-JS-UPDATE-RECEIPT-TYPE-1: the result type of `update` follows `expectedRevision`, on both entries.
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+type Legacy = Record<string, any> | HeldForReviewResult;
+declare const maybeRevision: number | undefined;
+declare const optionsFromElsewhere: { expectedRevision?: string | number | null; idempotencyKey?: string };
+
+async function editResults(): Promise<void> {
+  const u = { content: 'new' };
+  const admitted: SaveReceipt = await client.memories.update('n', u, { expectedRevision: 1 });
+  const admittedKeyed: SaveReceipt = await client.memories.update('n', u, { expectedRevision: '2', idempotencyKey: 'k' });
+  const admittedCore: CoreReceipt = await core.memories.update('n', u, { expectedRevision: 0 });
+  // the README form: a revision read off an earlier receipt
+  const earlier = await client.memories.create({ content: 'x' });
+  const { revision } = earlier;
+  if (typeof revision === 'string' || typeof revision === 'number') {
+    const chained: SaveReceipt = await client.memories.update('n', u, { expectedRevision: revision });
+    void chained;
+  }
+  void admitted; void admittedKeyed; void admittedCore;
+
+  const plain = await client.memories.update('n', u);
+  const empty = await client.memories.update('n', u, {});
+  const cleared = await client.memories.update('n', u, { expectedRevision: null });
+  const omitted = await core.memories.update('n', u, { expectedRevision: undefined });
+  const legacy: [Same<typeof plain, Legacy>, Same<typeof empty, Legacy>, Same<typeof cleared, Legacy>,
+    Same<typeof omitted, Legacy>] = [true, true, true, true];
+
+  const either = await client.memories.update('n', u, { expectedRevision: maybeRevision });
+  const passedThrough = await core.memories.update('n', u, optionsFromElsewhere);
+  const unknownArm: [Same<typeof either, SaveReceipt | Legacy>, Same<typeof passedThrough, CoreReceipt | Legacy>] =
+    [true, true];
+  void legacy; void unknownArm;
+}
+void editResults;
 
 // value exports that existed before this patch stay importable from both entries
 const k1: string = newIdempotencyKey();

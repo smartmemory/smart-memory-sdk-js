@@ -68,8 +68,9 @@ describe('every export target ships in the package', () => {
 });
 
 describe('a strict consumer compiles against the packed type entries', () => {
-  for (const mode of ['bundler', 'node16']) {
-    it(`tests/types/consumer.ts passes tsc --noEmit (${mode})`, () => {
+  // update-* compile tests/types/update-result.ts: strict, exactOptionalPropertyTypes and no strictNullChecks.
+  for (const mode of ['bundler', 'node16', 'update-strict', 'update-exact', 'update-loose']) {
+    it(`tests/types/tsconfig.${mode}.json passes tsc --noEmit`, () => {
       const tsc = resolve(root, 'node_modules/typescript/bin/tsc');
       let output = '';
       try {

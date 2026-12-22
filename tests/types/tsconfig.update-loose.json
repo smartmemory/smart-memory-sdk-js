@@ -1,0 +1,1 @@
+{ "compilerOptions": { "strict": false, "strictNullChecks": false, "noEmit": true, "target": "ES2022", "lib": ["ES2022", "DOM"], "module": "Node16", "moduleResolution": "node16", "skipLibCheck": false, "types": [] }, "files": ["update-result.ts"] }

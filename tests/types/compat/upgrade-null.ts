@@ -7,6 +7,7 @@ const config = { apiKey: 'k', apiBaseUrl: 'http://localhost', storage: 'memory' 
 for (const client of [new SmartMemoryClient(config), new CoreClient(config)]) {
   void client.memories.feedback(['item'], 'helpful', null);
   void client.memories.supersedeLink('old', 'new', null);
+  void client.memories.update('item', { content: 'x', metadata: undefined });
   void client.ontology.getSnapshot('type', null);
   void client.ontology.exportRegistry('type', null);
   void client.pipeline.getState('item', null);
