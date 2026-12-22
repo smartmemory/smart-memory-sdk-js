@@ -113,6 +113,18 @@ function expectNothingOf(auth, person, tokens) {
   expect(tokens).not.toContain(auth.currentToken);
 }
 
+// The storage of tests/setup.js is a plain object: spreading it or spying on `Storage.prototype` sees nothing.
+const stored = area => Object.fromEntries(Array.from({ length: area.length }, (_, i) => [area.key(i), area.getItem(area.key(i))]));
+/** Names removed from or written to `area` from here on. */
+function touched(area) {
+  const names = [];
+  for (const method of ['removeItem', 'setItem']) {
+    const real = area[method];
+    vi.spyOn(area, method).mockImplementation((...args) => { names.push(args[0]); return real(...args); });
+  }
+  return names;
+}
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -455,15 +467,13 @@ describe.each([['another person', B], ['the same person in another tenant', A2]]
 
   it('what they stored stays, and is not removed even for a moment (no sign-out for their tabs)', async () => {
     const { page, second } = await heldPage();
-    const stored = { ...localStorage };
-    expect(Object.keys(stored).length).toBeGreaterThanOrEqual(4);
-    const removed = vi.spyOn(Storage.prototype, 'removeItem');
-    const written = vi.spyOn(Storage.prototype, 'setItem');
+    const before = stored(localStorage);
+    expect(Object.keys(before).length).toBeGreaterThanOrEqual(4);
+    const changes = touched(localStorage);
     await page.logout();
     page.clearLocalAuth({ reason: 'user' });
-    expect(removed.mock.calls.map(([key]) => key).filter(key => key in stored)).toEqual([]);
-    expect(written).not.toHaveBeenCalled();
-    expect({ ...localStorage }).toEqual(stored);
+    expect(changes.filter(key => key in before)).toEqual([]);
+    expect(stored(localStorage)).toEqual(before);
     expect(second.tokenManager.getUser()).toMatchObject({ id: other.id, tenant_id: other.tenant_id });
   });
 
@@ -669,21 +679,7 @@ describe.each([['another person', B], ['the same person in another tenant', A2]]
     area.setItem(names.user, JSON.stringify(other));
     area.setItem(names.tenant, other.tenant_id);
     area.setItem(names === LEGACY ? 'team_id' : 'smart_memory_workspace_preference', other.default_workspace_id);
-    return Object.keys(area).filter(key => area.getItem(key) !== null);
   }
-  /** Names removed from or written to `area` from here on. */
-  function touched(area) {
-    const seen = [];
-    for (const method of ['removeItem', 'setItem']) {
-      const real = Storage.prototype[method];
-      vi.spyOn(Storage.prototype, method).mockImplementation(function (...args) {
-        if (this === area) seen.push(args[0]);
-        return real.apply(this, args);
-      });
-    }
-    return seen;
-  }
-
   it.each([
     ['sessionStorage', 'readable', NAMES, true], ['sessionStorage', 'unreadable', NAMES, false],
     ['sessionStorage', 'readable legacy', LEGACY, true], ['sessionStorage', 'unreadable legacy', LEGACY, false],
@@ -695,15 +691,16 @@ describe.each([['another person', B], ['the same person in another tenant', A2]]
     store(theirArea, names, readable);
     Object.assign(server.jar, server.issue(other));
     holdAccount(page);
-    const before = { ...theirArea };
+    const before = stored(theirArea);
+    expect(Object.keys(before)).toHaveLength(5);
     const changes = touched(theirArea);
     await page.logout();
     await page.logout(); // signed out by now
     page.getTenantId();
     page.clearLocalAuth({ reason: 'user' });
     expect(changes).toEqual([]);
-    expect({ ...theirArea }).toEqual(before);
-    expect(Object.values({ ...mineArea })).toEqual([]);
+    expect(stored(theirArea)).toEqual(before);
+    expect(stored(mineArea)).toEqual({});
     expect(server.valid(mine.refresh)).toBe(false);
     expect(server.alive(other)).toBe(true);
   });
@@ -711,13 +708,14 @@ describe.each([['another person', B], ['the same person in another tenant', A2]]
   it('their legacy entries in the area of this page stay, its own go', async () => {
     const page = tab();
     signIn(page, A);
-    const theirs = store(localStorage, LEGACY, false).filter(key => Object.values(LEGACY).includes(key) || key === 'team_id');
+    store(localStorage, LEGACY, false);
+    const theirs = [...Object.values(LEGACY), 'team_id'];
     Object.assign(server.jar, server.issue(other));
     holdAccount(page);
     const changes = touched(localStorage);
     await page.logout();
     expect(changes.filter(key => theirs.includes(key))).toEqual([]);
-    expect(Object.keys({ ...localStorage }).sort()).toEqual([...theirs].sort());
+    expect(Object.keys(stored(localStorage)).sort()).toEqual([...theirs].sort());
   });
 });
 
