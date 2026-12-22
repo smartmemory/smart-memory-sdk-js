@@ -1,3 +1,9 @@
+## Unreleased - Read one review by id (REVIEW-SINGLE-READ-1, 2026-12-22)
+
+- feat: `ReasoningAPI.getReview(reviewId)` reads `GET /memory/reasoning/reviews/{review_id}`: the row `listReviews` shows, or a 404.
+- types: `types/gen/api/ReasoningAPI.d.ts` regenerated with `node scripts/build-types.mjs`.
+- test: `tests/unit/api/NewDomainAPIs.test.js`.
+
 ## Unreleased - Company defaults for members, inherited, private workspace handover count (WEB-MGMT-COMPANY-DEFAULTS-1)
 
 - feat: `WorkspaceAPI.getPrivateWorkspaceHandover()` reads `GET /memory/tenant/private-workspace-handover` (signed-in company admin, names only): `{ people: [{ user_id, display_name, private_workspaces }], total }`, how many private workspaces pass to the company admins if a person is removed. Rejects with 403 or 503 `private_handover_count_unavailable`.
