@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthCore } from '../../../src/auth/AuthCore.js';
 import { BaseAPI } from '../../../src/api/BaseAPI.js';
 import { createAuthFetch } from '../../../src/fetch/authFetch.js';
+import { holdAccount } from '../../../src/auth/requestIdentity.js';
 
 const BASE = 'https://service.test';
 const TEXT = 'private-words-of-person-a';
@@ -44,7 +45,7 @@ function browser() {
     const cookies = init.credentials === 'include';
     const bearer = headers.get('authorization')?.replace(/^Bearer /, '') ?? null;
     const person = bearer ? access.get(bearer) : cookies ? access.get(jar.access) : undefined;
-    const call = { path, bearer, body: init.body, as: person?.id ?? null };
+    const call = { path, bearer, body: init.body, as: person?.id ?? null, credentials: init.credentials };
     calls.push(call);
     await Promise.resolve();
     const special = await override[path]?.(call);
@@ -62,6 +63,7 @@ function browser() {
     if (path === '/auth/me') return reply(200, person);
     if (path === '/auth/logout') {
       access.delete(bearer ?? jar.access);
+      for (const [token, owner] of refresh) if (owner === person) refresh.delete(token); // the service revokes them all
       if (cookies) { refresh.delete(jar.refresh); Object.assign(jar, { access: null, refresh: null }); }
       return reply(204);
     }
@@ -73,6 +75,7 @@ function browser() {
     expireAccess: () => access.clear(),
     expireAccessOf: person => { for (const [token, owner] of access) if (owner === person) access.delete(token); },
     work: () => calls.filter(call => call.path.startsWith('/memory/')),
+    valid: token => access.has(token) || refresh.has(token),
     alive: person => access.get(jar.access) === person && refresh.get(jar.refresh) === person,
   };
 }
@@ -398,7 +401,8 @@ describe('the session check and the logout', () => {
     answerProbe();
     expect(await pending).toMatchObject(STOPPED);
     expect(page.isAuthenticated()).toBe(false);
-    expect(server.at('/auth/logout')).toHaveLength(0);
+    // Only what this page itself held was tried, without the cookies.
+    expect(server.at('/auth/logout')).toEqual([expect.objectContaining({ credentials: 'omit', as: null })]);
     expect(server.alive(B)).toBe(true);
   });
   it('an ordinary logout with an expired access token still revokes the own session', async () => {
@@ -410,6 +414,173 @@ describe('the session check and the logout', () => {
     expect(server.jar).toEqual({ access: null, refresh: null });
     expect(page.isAuthenticated()).toBe(false);
   });
+});
+
+// BUG-SDK-JS-RELEASE-REVIEW-2028-1 M1: a sign-out in one page never ends the session of another person.
+describe.each([['another person', B], ['the same person in another tenant', A2]])('logout, and the cookies are those of %s', (_name, other) => {
+  const FAILED = { name: 'APIError', detail: 'logout_failed' };
+  const logouts = () => server.at('/auth/logout');
+  /** Never sent with the cookies alone, and the other session is live. */
+  function expectTheirsUntouched() {
+    expect(logouts().filter(call => call.bearer === null)).toHaveLength(0);
+    expect(server.at('/auth/logout').some(call => call.as !== null && call.credentials !== 'omit')).toBe(false);
+    expect(server.alive(other)).toBe(true);
+  }
+  /** Page A learned from a renewal that the cookies are the other's: held and signed out. */
+  async function heldPage(options) {
+    const page = tab(options);
+    signIn(page, A);
+    page.tokenManager.setRefreshToken(null);
+    server.expireAccess();
+    const second = tab();
+    const theirs = signIn(second, other);
+    if (options?.storage !== 'memory') page.tokenManager.setRefreshToken(null);
+    await expect(save(page)).rejects.toMatchObject(STOPPED);
+    expect(page.isAuthenticated()).toBe(false);
+    if (options?.storage !== 'memory') second.tokenManager.setRefreshToken(theirs.refresh);
+    Object.assign(server.jar, server.issue(other)); // whatever the renewal did, they are signed in
+    server.calls.length = 0;
+    return { page, second };
+  }
+
+  it('a page already signed out for them sends nothing, and stays stopped', async () => {
+    const { page } = await heldPage({ storage: 'memory' });
+    await page.logout();
+    await page.logout();
+    expect(server.calls).toHaveLength(0);
+    expect(server.alive(other)).toBe(true);
+    await expect(save(page)).rejects.toMatchObject(STOPPED);
+    expect(server.work()).toHaveLength(0);
+  });
+
+  it('what they stored stays, and is not removed even for a moment (no sign-out for their tabs)', async () => {
+    const { page, second } = await heldPage();
+    const stored = { ...localStorage };
+    expect(Object.keys(stored).length).toBeGreaterThanOrEqual(4);
+    const removed = vi.spyOn(Storage.prototype, 'removeItem');
+    const written = vi.spyOn(Storage.prototype, 'setItem');
+    await page.logout();
+    page.clearLocalAuth({ reason: 'user' });
+    expect(removed.mock.calls.map(([key]) => key).filter(key => key in stored)).toEqual([]);
+    expect(written).not.toHaveBeenCalled();
+    expect({ ...localStorage }).toEqual(stored);
+    expect(second.tokenManager.getUser()).toMatchObject({ id: other.id, tenant_id: other.tenant_id });
+  });
+
+  it('after a real sign-in in that page the next logout reaches the server', async () => {
+    const { page } = await heldPage({ storage: 'memory' });
+    await page.logout();
+    signIn(page, A);
+    await save(page);
+    await page.logout();
+    expect(logouts()).toEqual([expect.objectContaining({ as: A.id, credentials: 'include' })]);
+    expect(server.jar).toEqual({ access: null, refresh: null });
+  });
+
+  it('a stale bearer: the cookies are asked about first, never signed out', async () => {
+    const page = tab({ storage: 'memory' });
+    signIn(page, A);
+    page.tokenManager.setRefreshToken(null);
+    server.expireAccess();
+    Object.assign(server.jar, server.issue(other));
+    await expect(page.logout()).resolves.toBeUndefined();
+    expect(page.isAuthenticated()).toBe(false);
+    expectTheirsUntouched();
+    await page.logout();
+    expectTheirsUntouched();
+    await expect(save(page)).rejects.toMatchObject(STOPPED);
+  });
+
+  it.each([
+    ['503', () => reply(503)], ['403', () => reply(403)], ['nobody', () => reply(200, {})],
+    ['no tenant', () => reply(200, { id: A.id })], ['nothing', () => { throw new TypeError('down'); }],
+  ])('a stale bearer, and /auth/me answers %s: rejected, nothing sent with the cookies alone', async (_answer, answer) => {
+    const page = tab({ storage: 'memory' });
+    signIn(page, A);
+    page.tokenManager.setRefreshToken(null);
+    server.expireAccess();
+    Object.assign(server.jar, server.issue(other));
+    server.override['/auth/me'] = answer;
+    await expect(page.logout()).rejects.toMatchObject(FAILED);
+    expect(page.isAuthenticated()).toBe(true);
+    expectTheirsUntouched();
+    delete server.override['/auth/me'];
+    await page.logout(); // the retry gets an answer
+    expect(page.isAuthenticated()).toBe(false);
+    expectTheirsUntouched();
+  });
+
+  it('they sign in while the renewal of the logout is refused: the last try does not end their session', async () => {
+    const page = tab({ storage: 'memory' });
+    signIn(page, A);
+    page.tokenManager.setRefreshToken(null);
+    server.expireAccess();
+    Object.assign(server.jar, { access: null, refresh: null });
+    server.override['/auth/refresh'] = () => {
+      Object.assign(server.jar, server.issue(other));
+      return reply(401);
+    };
+    await page.logout();
+    expect(page.isAuthenticated()).toBe(false);
+    expectTheirsUntouched();
+  });
+
+  it('a live bearer of the held page is revoked alone, without the cookies', async () => {
+    const page = tab({ storage: 'memory' });
+    const mine = signIn(page, A);
+    Object.assign(server.jar, server.issue(other));
+    holdAccount(page);
+    server.override['/auth/logout'] = () => reply(503);
+    await expect(page.logout()).rejects.toMatchObject({ ...FAILED, status: 503 });
+    expect(page.isAuthenticated()).toBe(true);
+    delete server.override['/auth/logout'];
+    await page.logout();
+    expect(logouts()).toHaveLength(2);
+    for (const call of logouts()) expect(call).toMatchObject({ bearer: mine.access, credentials: 'omit' });
+    expect([server.valid(mine.access), server.valid(mine.refresh)]).toEqual([false, false]);
+    expect(page.isAuthenticated()).toBe(false);
+    expectTheirsUntouched();
+  });
+
+  it('so is its stored refresh token, once the bearer is stale', async () => {
+    const page = tab({ storage: 'memory' });
+    const mine = signIn(page, A);
+    server.expireAccess();
+    Object.assign(server.jar, server.issue(other));
+    const theirs = { ...server.jar };
+    await page.logout();
+    expect(server.at('/auth/refresh')).toEqual([expect.objectContaining({ credentials: 'omit' })]);
+    expect(logouts().at(-1)).toMatchObject({ as: A.id, credentials: 'omit' });
+    expect(server.valid(mine.refresh)).toBe(false);
+    expect(server.jar).toEqual(theirs);
+    expectTheirsUntouched();
+  });
+});
+
+describe('logout of the person whose cookies they are goes to the server as before', () => {
+  it('a stale bearer with the own cookies', async () => {
+    const page = tab({ storage: 'memory' });
+    signIn(page, A);
+    page.tokenManager.setRefreshToken(null);
+    server.expireAccess();
+    Object.assign(server.jar, server.issue(A));
+    await page.logout();
+    expect(server.at('/auth/logout').at(-1)).toMatchObject({ as: A.id, bearer: null, credentials: 'include' });
+    expect(server.jar).toEqual({ access: null, refresh: null });
+    expect(page.isAuthenticated()).toBe(false);
+  });
+
+  it.each([['a failed session check', () => reply(503)], ['no answer', () => { throw new TypeError('down'); }]])(
+    '%s is not another person: the logout still goes out', async (_name, answer) => {
+      const page = tab({ storage: 'memory' });
+      signIn(page, A, { keep: 'cookie' });
+      server.override['/auth/me'] = answer;
+      await page.clearIfSessionLost();
+      expect(page.isAuthenticated()).toBe(true);
+      await page.logout();
+      expect(server.at('/auth/logout')).toEqual([expect.objectContaining({ as: A.id, credentials: 'include' })]);
+      expect(server.jar).toEqual({ access: null, refresh: null });
+    });
 });
 
 // What is left (brief item 7): nothing in a page without a token shows that the cookie changed hands.
