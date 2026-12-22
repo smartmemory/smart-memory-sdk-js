@@ -35,6 +35,16 @@ describe('ontology pack install (ONTO-PACKS-INSTALL-1)', () => {
     });
   });
 
+  it('installPack sends the packs beneath it and the previewed plan only when given (PACKS-BUILDS-ON-1)', async () => {
+    const { c, seen } = make(200, { status: 'installed' });
+    const work = { ...PACK, pack_id: 'work' };
+    const plan = `sha256:${'a'.repeat(64)}`;
+    await c.ontology.installPack(PACK, { bundle: [work], expectedPlan: plan });
+    await c.ontology.installPack(PACK, { bundle: [] });
+    expect(seen[0].body).toEqual({ pack: PACK, dry_run: false, bundle: [work], expected_plan: plan });
+    expect(seen[1].body).toEqual({ pack: PACK, dry_run: false, bundle: [] });
+  });
+
   it('a half pair is sent as given for the service to refuse', async () => {
     const { c, seen } = make(400, { detail: { code: 'partial_expected', reasons: ['give both or neither'] } });
     await expect(c.ontology.installPack(PACK, { expectedPackVersion: '1.0.0' })).rejects.toMatchObject({ status: 400 });
@@ -44,6 +54,8 @@ describe('ontology pack install (ONTO-PACKS-INSTALL-1)', () => {
   it.each([
     [403, 'not_admin'],
     [409, 'version_conflict'],
+    [409, 'plan_changed'],
+    [400, 'dependency_cycle'],
     [404, null],
   ])('a %i refusal rejects with that status', async (status, code) => {
     const body = code ? { detail: { code, reasons: ['r'] } } : { detail: 'Not Found' };

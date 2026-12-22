@@ -1,3 +1,8 @@
+## Unreleased - Installing a pack can bring the packs it builds on (PACKS-BUILDS-ON-1)
+
+- feat: `OntologyAPI.installPack(pack, { bundle, expectedPlan })`. Both are sent only when given.
+- types: `types/gen/api/OntologyAPI.d.ts` regenerated with `node scripts/build-types.mjs`.
+- test: `tests/ontology-packs.test.js`.
 ## Unreleased - A renewed sign-in belongs to the same person (BUG-SDK-REFRESH-INSTALLS-OTHER-USER-1)
 
 - fix(security): two tabs of one browser share the cookies and the stored refresh token. When another person, or the same person in another tenant, signed in in the second tab, a renewal in the first tab was answered with that session, and the first page kept showing one person while it sent as the other. The SDK now compares a renewed token with the person and tenant of the page before it is stored, published or used. A foreign one is dropped and every waiting request ends as an `AbortError` with `detail: 'account_changed'`.

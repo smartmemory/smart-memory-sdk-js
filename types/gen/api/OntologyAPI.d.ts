@@ -389,21 +389,32 @@ export class OntologyAPI {
      * repeated, writes neither a pack record nor an attempt record.
      * `expectedPackId` and `expectedPackVersion` go together; the service refuses a half pair (400 `partial_expected`).
      * Installer refusals reject with an APIError whose body is `{detail: {code, reasons}}`, code one of
-     * invalid_pack | partial_expected | seed_not_installable | missing_dependency | unsupported_dependency_version (400),
-     * not_admin (403), version_conflict | other_version_active | ambiguous_existing | name_collision |
-     * concurrent_install (409). A loser of a same-pack race gets the winner's answer or `concurrent_install`.
+     * invalid_pack | partial_expected | seed_not_installable | missing_dependency | unsupported_dependency_version |
+     * dependency_cycle | dependency_fingerprint_mismatch | ambiguous_bundle | bundle_too_large (400), not_admin (403),
+     * version_conflict | other_version_active | ambiguous_existing | name_collision | concurrent_install |
+     * dependency_conflict | plan_changed (409). A loser of a same-pack race gets the winner's answer or `concurrent_install`.
      * @param {Object} pack The pack file content.
      * @param {Object} [options]
      * @param {boolean} [options.dryRun=false] Preview only, nothing written.
      * @param {string} [options.expectedPackId]
      * @param {string} [options.expectedPackVersion]
+     * @param {Object[]} [options.bundle] The pack files this pack builds on, in any order. Packs already installed in
+     *   the workspace need not be sent. The whole stack is installed, or nothing is.
+     * @param {string} [options.expectedPlan] The `plan_fingerprint` of a preview; the install is refused
+     *   (`plan_changed`) when it would no longer do what the preview showed.
      * @returns {Promise<{status: ('installed'|'already_installed'|'dry_run'), pack_id: string, pack_version: string,
-     *   fingerprint: string, types: string[], relations: string[], kit: Object, message: string}>}
+     *   fingerprint: string, types: string[], relations: string[], kit: Object, message: string,
+     *   packs: Array<{pack_id: string, pack_version: string, fingerprint: string,
+     *     action: ('install'|'reuse'|'built_in'), requested: boolean, needed_by: string[], types: string[],
+     *     relations: string[]}>, plan_fingerprint: string,
+     *   unused_bundle: Array<{pack_id: string, pack_version: string, fingerprint: string}>}>}
      */
     installPack(pack: Object, options?: {
         dryRun?: boolean | undefined;
         expectedPackId?: string | undefined;
         expectedPackVersion?: string | undefined;
+        bundle?: Object[] | undefined;
+        expectedPlan?: string | undefined;
     }): Promise<{
         status: ("installed" | "already_installed" | "dry_run");
         pack_id: string;
@@ -413,6 +424,22 @@ export class OntologyAPI {
         relations: string[];
         kit: Object;
         message: string;
+        packs: Array<{
+            pack_id: string;
+            pack_version: string;
+            fingerprint: string;
+            action: ("install" | "reuse" | "built_in");
+            requested: boolean;
+            needed_by: string[];
+            types: string[];
+            relations: string[];
+        }>;
+        plan_fingerprint: string;
+        unused_bundle: Array<{
+            pack_id: string;
+            pack_version: string;
+            fingerprint: string;
+        }>;
     }>;
     /**
      * List the domain packs installed in the current workspace.
