@@ -128,6 +128,27 @@ export function namesOther(auth, token) {
   return claimsOf(text(token)) ? compareRenewal(auth, token) === 'changed' : null;
 }
 
+/**
+ * Is an account (`user`, `tenant`) the person of this page? `own` needs the same user and the same tenant. The tenant
+ * left in the shared storage is not asked: another tab may have put it there.
+ * @returns {'own' | 'other' | 'unknown'}
+ */
+export function whoseAccount(auth, account) {
+  const named = claimsOf(tokenOf(auth));
+  const user = text(auth.currentUser?.id) ?? named?.user ?? null;
+  const tenant = text(auth.currentUser?.tenant_id) ?? (named?.user === user ? named?.tenant : null) ?? null;
+  const other = { user: text(account?.user), tenant: text(account?.tenant) };
+  if (user === null || other.user === null) return 'unknown';
+  if (other.user !== user) return 'other';
+  if (tenant === null || other.tenant === null) return 'unknown';
+  return other.tenant === tenant ? 'own' : 'other';
+}
+
+/** Does a readable token name the person of this page? False for one that names nobody. */
+export function namesOwn(auth, token) {
+  return whoseAccount(auth, claimsOf(text(token)?.replace(/^Bearer /, ''))) === 'own';
+}
+
 const userKey = auth => {
   const user = auth.currentUser;
   return text(user?.id) === null ? null : JSON.stringify([text(user.id), text(user.tenant_id)]);

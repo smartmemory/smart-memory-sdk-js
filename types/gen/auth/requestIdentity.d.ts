@@ -32,6 +32,14 @@ export function compareRenewal(auth: any, token: any, sender?: {
 /** Does a readable token name another person or tenant than this page? Null for a token that names nobody. */
 export function namesOther(auth: any, token: any): boolean | null;
 /**
+ * Is an account (`user`, `tenant`) the person of this page? `own` needs the same user and the same tenant. The tenant
+ * left in the shared storage is not asked: another tab may have put it there.
+ * @returns {'own' | 'other' | 'unknown'}
+ */
+export function whoseAccount(auth: any, account: any): "own" | "other" | "unknown";
+/** Does a readable token name the person of this page? False for one that names nobody. */
+export function namesOwn(auth: any, token: any): boolean;
+/**
  * Stop every new request of this page: the browser's session belongs to someone else, so a cookie would send this
  * page's content under that name. The hold ends by itself when a new token or user is put in (a sign-in), or with
  * `releaseAccount`. Dropping the token or user does not end it.

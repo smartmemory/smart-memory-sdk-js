@@ -43,6 +43,6 @@ export class RefreshManager {
     onTokenRefreshed: (arg0: string) => void;
     onRefreshFailed: () => void;
     refresh(): Promise<null>;
-    refreshForLogout(refreshToken: any): Promise<any>;
+    refreshForLogout(refreshToken: any, credentials: any): Promise<any>;
     #private;
 }

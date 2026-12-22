@@ -77,6 +77,8 @@ export class AuthCore {
      * default workspace. No cached user means nothing to bind: not the same.
      */
     _isSameIdentity(me: any): boolean;
+    /** Ask `/auth/me` who is signed in; a cookie client asks with the cookies alone. Rejects when there is no answer. */
+    _fetchMe(): Promise<any>;
     /** @returns {Promise<boolean>} true only when the server confirmed the same person in the same tenant */
     _probeSession(key: any): Promise<boolean>;
     /**
@@ -89,20 +91,33 @@ export class AuthCore {
      *
      * The endpoint is `endpoints.logout`, by default `/auth/logout` for cookie sessions. A bearer client that names no
      * endpoint, or `logout: null`, signs out locally only, with a warning.
+     *
+     * It never ends the session of another person who signed in in another tab once this page knows of them: then it
+     * revokes only what this page itself still holds, without the cookies, signs out here and resolves. When the page's
+     * own bearer was refused and the server does not say whose cookies are left, it rejects.
      * @returns {Promise<void>}
      */
     logout(): Promise<void>;
     /**
-     * Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`.
-     * @returns {Promise<boolean>} true when what is left in the browser is another person's session, which stays
+     * Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`. When the
+     * cookies turn out to be another person's, that is held (`holdAccount`) and their session stays.
      */
-    _revokeServerSession(endpoint: any, session: any, checkSession: any): Promise<boolean>;
+    _revokeServerSession(endpoint: any, session: any, checkSession: any): Promise<void>;
+    /**
+     * The browser's session is another person's: revoke only what this page itself still holds, each credential alone
+     * and without the cookies, so neither the request nor its answer touches theirs. A page without any sends nothing.
+     */
+    _revokeOwnCredentials(endpoint: any, session: any, checkSession: any): Promise<void>;
+    /**
+     * Are the cookies known to be this page's person's? False when nobody is signed in with them, and when they are
+     * another person's, which is then held. Throws `logout_failed` when the server does not say.
+     */
+    _cookiesAreOwn(checkSession: any): Promise<boolean>;
+    _postRenewed(endpoint: any, session: any, renewed: any, credentials: any): Promise<void>;
     /** One logout POST: its 2xx or 401 status. Any other answer, or none, throws `logout_failed`. */
-    _postLogout(endpoint: any, headers: any): Promise<any>;
-    _renewForLogout(stored: any, checkSession: any): Promise<{
-        renewed: any;
-        othersSession: boolean;
-    }>;
+    _postLogout(endpoint: any, headers: any, credentials: any): Promise<any>;
+    /** The renewed tokens, or null when the credential is dead (401) or another person's (then held). */
+    _renewForLogout(credential: any, credentials: any): Promise<any>;
     _logoutError(why: any, status: any): APIError;
     refreshToken(): Promise<any>;
     bootstrapSession(): Promise<boolean>;

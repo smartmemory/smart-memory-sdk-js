@@ -70,6 +70,8 @@ export class TokenManager {
     /** @param {string | null | undefined} teamId */
     setTeamId(teamId: string | null | undefined): void;
     clearAll(): void;
+    /** Never touches a key in `keep`: removing it, even for a moment, would tell the other tabs of a sign-out. @private */
+    private _clearExcept;
     /**
      * `clearAll()` for a page whose browser session was taken over by another person: storage is shared between tabs, so
      * what that person stored stays. `isOwn` says whether a stored value is this page's.

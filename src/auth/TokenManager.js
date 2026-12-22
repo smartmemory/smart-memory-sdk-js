@@ -152,6 +152,11 @@ export class TokenManager {
   }
 
   clearAll() {
+    this._clearExcept(new Set());
+  }
+
+  /** Never touches a key in `keep`: removing it, even for a moment, would tell the other tabs of a sign-out. @private */
+  _clearExcept(keep) {
     this._workspace = null;
     this._workspaceRevision++;
     if (this.storageType === 'memory') {
@@ -159,6 +164,7 @@ export class TokenManager {
       return;
     }
     for (const key of Object.values(this.keys)) {
+      if (keep.has(key)) continue;
       try {
         localStorage.removeItem(key);
         sessionStorage.removeItem(key);
@@ -166,6 +172,7 @@ export class TokenManager {
     }
     for (const aliases of Object.values(LEGACY_KEYS)) {
       for (const alias of aliases) {
+        if (keep.has(alias)) continue;
         try {
           localStorage.removeItem(alias);
           sessionStorage.removeItem(alias);
@@ -186,12 +193,11 @@ export class TokenManager {
     const keep = [
       [this.keys.access, this.getAccessToken(), token => !isOwn.token(token, keepUser)],
       [this.keys.refresh, this.getRefreshToken(), token => !isOwn.token(token, keepUser)],
-      [this.keys.user, user && JSON.stringify(user), () => keepUser],
+      [this.keys.user, user, () => keepUser],
       [this.keys.tenant, this.getTenantId(), () => keepUser],
       [this.keys.workspacePreference, this.getWorkspacePreference(), () => keepUser],
     ].filter(([, value, wanted]) => value != null && wanted(value));
-    this.clearAll();
-    for (const [key, value] of keep) this._setInStorage(key, value);
+    this._clearExcept(new Set(keep.map(([key]) => key)));
   }
 
   getImpersonationState() {

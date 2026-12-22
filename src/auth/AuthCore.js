@@ -4,7 +4,8 @@ import { RefreshManager } from './RefreshManager.js';
 import { SSOManager } from './SSOManager.js';
 import { APIError } from '../errors/APIError.js';
 import {
-  assertAccount, captureIdentity, compareRenewal, holdAccount, isHeld, namesOther, releaseAccount, replaceToken
+  assertAccount, captureIdentity, compareRenewal, holdAccount, isHeld, namesOther, namesOwn, releaseAccount, replaceToken,
+  whoseAccount
 } from './requestIdentity.js';
 import * as diag from '../diagnostics.js';
 
@@ -340,8 +341,8 @@ export class AuthCore {
     return tenants.every(tenant => String(me.tenant_id) === String(tenant));
   }
 
-  /** @returns {Promise<boolean>} true only when the server confirmed the same person in the same tenant */
-  async _probeSession(key) {
+  /** Ask `/auth/me` who is signed in; a cookie client asks with the cookies alone. Rejects when there is no answer. */
+  async _fetchMe() {
     const controller = new AbortController();
     const timeoutMs = this.config.sessionCheckTimeoutMs ?? SESSION_CHECK_TIMEOUT_MS;
     const check = (async () => {
@@ -354,19 +355,26 @@ export class AuthCore {
     })();
     check.catch(() => {});
     let timer;
-    let result;
     try {
-      result = await Promise.race([check, new Promise((_, reject) => {
+      return await Promise.race([check, new Promise((_, reject) => {
         timer = setTimeout(() => {
           controller.abort();
           reject(new DOMException('Session check timed out', 'TimeoutError'));
         }, timeoutMs);
       })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** @returns {Promise<boolean>} true only when the server confirmed the same person in the same tenant */
+  async _probeSession(key) {
+    let result;
+    try {
+      result = await this._fetchMe();
     } catch (error) {
       diag.warn('[auth] Session check failed; keeping local identity', error);
       return false;
-    } finally {
-      clearTimeout(timer);
     }
     // Superseded by a refresh, bootstrap, logout or tenant/workspace change meanwhile.
     if (this._sessionSnapshot() !== key) return false;
@@ -403,6 +411,10 @@ export class AuthCore {
    *
    * The endpoint is `endpoints.logout`, by default `/auth/logout` for cookie sessions. A bearer client that names no
    * endpoint, or `logout: null`, signs out locally only, with a warning.
+   *
+   * It never ends the session of another person who signed in in another tab once this page knows of them: then it
+   * revokes only what this page itself still holds, without the cookies, signs out here and resolves. When the page's
+   * own bearer was refused and the server does not say whose cookies are left, it rejects.
    * @returns {Promise<void>}
    */
   async logout() {
@@ -413,16 +425,14 @@ export class AuthCore {
       if (endpoint) {
         const session = this._credentialSnapshot();
         const checkSession = () => {
+          // Signed out meanwhile because the session is another person's: nothing of this page is left to protect.
+          if (isHeld(this) && !this.isAuthenticated()) return;
           if (session !== this._credentialSnapshot()) throw this._logoutError('Session changed', 0);
         };
-        if (isHeld(this) && this.isAuthenticated()) {
-          diag.warn('[auth] The session belongs to a different user or tenant; signed out in this page only');
-        } else {
-          const othersSession = await this._revokeServerSession(endpoint, session, checkSession);
-          checkSession();
-          if (othersSession) holdAccount(this);
-          else releaseAccount(this);
-        }
+        if (isHeld(this)) await this._revokeOwnCredentials(endpoint, session, checkSession);
+        else await this._revokeServerSession(endpoint, session, checkSession);
+        checkSession();
+        if (isHeld(this)) diag.warn('[auth] The session belongs to a different user or tenant; signed out in this page only');
       } else {
         diag.warn('[auth] No logout endpoint configured; signed out locally, the server session was not revoked');
       }
@@ -431,43 +441,98 @@ export class AuthCore {
   }
 
   /**
-   * Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`.
-   * @returns {Promise<boolean>} true when what is left in the browser is another person's session, which stays
+   * Resolves once no credential of this client can still authenticate; otherwise throws `logout_failed`. When the
+   * cookies turn out to be another person's, that is held (`holdAccount`) and their session stays.
    */
   async _revokeServerSession(endpoint, session, checkSession) {
     // A failed revoke may have rotated a single-use refresh token. Keep it private to this session's retry.
-    const retry = this.#logoutRetry?.session === session ? this.#logoutRetry : null;
+    const retry = this.#retryOf(session);
     // 1. With everything this client holds. The service judges a bearer before any cookie.
     const headers = this._authHeadersFor(retry?.accessToken ?? this.currentToken);
-    let status = await this._postLogout(endpoint, headers);
-    // 2. A stale bearer hides a live cookie session: ask again with the cookies alone.
-    if (status === 401 && this.useCookieAuth && Object.keys(headers).length > 0) {
-      checkSession();
-      status = await this._postLogout(endpoint, {});
-    }
-    // 3. An expired access credential can leave a live refresh credential behind: renew once, then revoke.
-    if (status !== 401) return false;
-    const { renewed, othersSession } = await this._renewForLogout(retry?.refreshToken ?? this.tokenManager.getRefreshToken(), checkSession);
+    if (await this._postLogout(endpoint, headers, retry?.credentials) !== 401) return;
     checkSession();
-    if (renewed) {
-      this.#logoutRetry = { session, ...renewed };
-      status = await this._postLogout(endpoint, this._authHeadersFor(renewed.accessToken));
-      if (status === 401) throw this._logoutError('HTTP 401', 401);
-    } else if (this.useCookieAuth && !othersSession) {
-      // Every credential was refused. Another tab may have rotated the cookies meanwhile, so they are tried once more;
-      // a 401 here is the end state: nothing authenticates.
+    // 2. A stale bearer hides a live cookie session: ask again with the cookies alone, if they are this person's.
+    if (this.useCookieAuth && Object.keys(headers).length > 0) {
+      const own = await this._cookiesAreOwn(checkSession);
+      if (isHeld(this)) return this._revokeOwnCredentials(endpoint, session, checkSession);
+      if (own && await this._postLogout(endpoint, {}) !== 401) return;
+      checkSession();
+    }
+    // 3. An expired access credential can leave a live refresh credential behind: renew once, then revoke. The cookie
+    // goes first; the stored token goes without the cookies, which may be someone else's by now.
+    const stored = retry?.refreshToken ?? this.tokenManager.getRefreshToken();
+    for (const credential of [...(this.useCookieAuth ? [null] : []), ...(stored ? [stored] : [])]) {
+      if (isHeld(this)) return this._revokeOwnCredentials(endpoint, session, checkSession);
+      const credentials = credential && this.useCookieAuth ? 'omit' : undefined;
+      const renewed = await this._renewForLogout(credential, credentials);
+      checkSession();
+      if (renewed) return this._postRenewed(endpoint, session, renewed, isHeld(this) ? 'omit' : credentials);
+    }
+    // 4. Every credential was refused. Another tab may have rotated the cookies meanwhile, so they are tried once more
+    // if they are this person's; a 401 here is the end state: nothing authenticates.
+    if (this.useCookieAuth && !isHeld(this) && await this._cookiesAreOwn(checkSession) && !isHeld(this)) {
       await this._postLogout(endpoint, {});
     }
-    return othersSession;
+  }
+
+  /**
+   * The browser's session is another person's: revoke only what this page itself still holds, each credential alone
+   * and without the cookies, so neither the request nor its answer touches theirs. A page without any sends nothing.
+   */
+  async _revokeOwnCredentials(endpoint, session, checkSession) {
+    const retry = this.#retryOf(session);
+    const bearer = retry?.accessToken ?? this.currentToken;
+    if (namesOwn(this, bearer)) {
+      // An accepted one revokes every refresh token of this person too.
+      if (await this._postLogout(endpoint, this._authHeadersFor(bearer), 'omit') !== 401) return;
+      checkSession();
+    }
+    const stored = retry?.refreshToken ?? this.tokenManager.getRefreshToken();
+    if (!namesOwn(this, stored)) return;
+    const renewed = await this._renewForLogout(stored, 'omit');
+    checkSession();
+    if (renewed) await this._postRenewed(endpoint, session, renewed, 'omit');
+  }
+
+  /**
+   * Are the cookies known to be this page's person's? False when nobody is signed in with them, and when they are
+   * another person's, which is then held. Throws `logout_failed` when the server does not say.
+   */
+  async _cookiesAreOwn(checkSession) {
+    let result;
+    try {
+      result = await this._fetchMe();
+    } catch (error) {
+      throw this._logoutError(diag.describe(error), 0);
+    }
+    checkSession();
+    const { response, body } = result;
+    if (response.status === 401) return false;
+    const whose = response.ok ? whoseAccount(this, { user: body?.id, tenant: body?.tenant_id }) : 'unknown';
+    if (whose === 'unknown') {
+      throw this._logoutError(`HTTP ${response.status} when asked whose session is left`, response.ok ? 0 : response.status);
+    }
+    if (whose === 'other') holdAccount(this);
+    return whose === 'own';
+  }
+
+  #retryOf(session) {
+    return this.#logoutRetry?.session === session ? this.#logoutRetry : null;
+  }
+
+  async _postRenewed(endpoint, session, renewed, credentials) {
+    this.#logoutRetry = { session, ...renewed, credentials };
+    const status = await this._postLogout(endpoint, this._authHeadersFor(renewed.accessToken), credentials);
+    if (status === 401) throw this._logoutError('HTTP 401', 401);
   }
 
   /** One logout POST: its 2xx or 401 status. Any other answer, or none, throws `logout_failed`. */
-  async _postLogout(endpoint, headers) {
+  async _postLogout(endpoint, headers, credentials) {
     let response;
     try {
       response = await diag.guard(() => (this.config.fetchFn || globalThis.fetch.bind(globalThis))(
         `${this.apiBaseUrl}${endpoint}`,
-        this.getRequestOptions({ method: 'POST', headers })
+        this.getRequestOptions({ method: 'POST', headers, ...(credentials ? { credentials } : {}) })
       ));
     } catch (error) {
       throw this._logoutError(diag.describe(error), 0);
@@ -478,23 +543,17 @@ export class AuthCore {
 
   #logoutRetry = null;
 
-  async _renewForLogout(stored, checkSession) {
-    // Try the cookie alone after a stored credential is refused, without deleting either credential.
-    const candidates = stored ? [stored] : [];
-    if (this.useCookieAuth) candidates.push(null);
-    let othersSession = false;
-    for (const credential of candidates) {
-      checkSession();
-      try {
-        return { renewed: await this.refreshManager.refreshForLogout(credential), othersSession };
-      } catch (error) {
-        if (error?.detail === 'account_changed') { othersSession = true; continue; } // diag-door: sdk-made-only
-        // Only a 401 proves the credential dead: a 403 can be a CSRF refusal, anything else is no answer.
-        const status = error?.status ?? 0; // diag-door: sdk-made-only
-        if (status !== 401) throw this._logoutError(diag.describe(error), status);
-      }
+  /** The renewed tokens, or null when the credential is dead (401) or another person's (then held). */
+  async _renewForLogout(credential, credentials) {
+    try {
+      return await this.refreshManager.refreshForLogout(credential, credentials);
+    } catch (error) {
+      if (error?.detail === 'account_changed') { holdAccount(this); return null; } // diag-door: sdk-made-only
+      // Only a 401 proves the credential dead: a 403 can be a CSRF refusal, anything else is no answer.
+      const status = error?.status ?? 0; // diag-door: sdk-made-only
+      if (status !== 401) throw this._logoutError(diag.describe(error), status);
+      return null;
     }
-    return { renewed: null, othersSession };
   }
 
   _logoutError(why, status) {
