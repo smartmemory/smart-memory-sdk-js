@@ -108,6 +108,17 @@ export interface MemoryCreateParams extends RequestSignalOptions {
   idempotencyKey?: string;
 }
 
+/** The `MemoryAPI.update` answer when the edit waits for review (202). The note is unchanged until a person approves it. */
+export interface HeldForReviewResult {
+  status: 'held_for_review';
+  review_id: string;
+  item_id: string;
+  user_id?: string;
+  tenant_id?: string;
+  workspace_id?: string;
+  team_id?: string;
+}
+
 export interface MemorySearchParams extends RequestSignalOptions {
   topK?: number;
   enableHybrid?: boolean;

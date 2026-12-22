@@ -55,3 +55,21 @@ export class DecisionConflictError extends APIError {
     choices: any;
     reason: any;
 }
+/**
+ * HTTP 503 `review_setting_unavailable` (WS-NOTE-EDIT-REVIEW-1): the workspace's review setting could not be read, so
+ * an edit (`MemoryAPI.update`) was refused and nothing was written. Safe to retry shortly. `error_code` and `setting`
+ * (the knob core could not read, for example `review.note_edits`) are read from the body. A subclass of `APIError`, so
+ * `instanceof APIError` and `status === 503` checks still hold.
+ */
+export class ReviewSettingUnavailableError extends APIError {
+    static code: string;
+    /**
+     * @param {string} message - Error message
+     * @param {Record<string, any>|null} [detail=null] - The response body
+     */
+    constructor(message: string, detail?: Record<string, any> | null);
+    code: string;
+    error_code: string;
+    /** @type {string} */
+    setting: string;
+}
