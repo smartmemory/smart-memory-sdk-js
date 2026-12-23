@@ -5,6 +5,13 @@
 - Needs a service that carries EXPORT-IMPORT-FILTERS-1. An older one ignores the filters and answers with the full copy.
 - test: `tests/unit/api/OkfPortability.test.js`, `tests/types/consumer.ts`.
 
+## Unreleased - Work checkpoints (CONTINUITY-SDK-1)
+
+- feat: `memories.saveCheckpoint(body)`, `getLatestCheckpoint({ thread, planId })`, `listCheckpoints({ thread, limit })` and `getCheckpoint(checkpointId)` call the `/memory/checkpoints` routes. A saved checkpoint holds the progress, what blocks it and one next action. When nothing was saved the answer is `state: "none"`.
+- A refusal is an `APIError`. Its `detail.detail.code` names the cause.
+- fix (CONTINUITY-PILOT-WAVE-1): an empty `thread` or `plan_id` rejects with `APIError` 400 `checkpoint_invalid` and the field name before any request, instead of selecting other work. Leaving it out works as before. `saveCheckpoint` rejects with `UnsupportedReceiptError`, code `write_outcome_unknown`, when the answer names no stored checkpoint: look at the thread before saving again.
+- test: `tests/checkpoints.test.js`.
+
 ## Unreleased - Logout ends the session on the server, and a page that knows of another person leaves that session alone (BUG-SDK-JS-RELEASE-REVIEW-2028-1)
 
 - **Behaviour change since 2.0.23:** `logout()` now also ends the session on the server for a cookie client that names no `endpoints.logout`. In 2.0.23 such a logout only forgot the session in the browser, and the session stayed usable on the server until it expired. `endpoints.logout: null` keeps the old, local-only sign-out.
