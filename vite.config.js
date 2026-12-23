@@ -1,5 +1,9 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'path';
+import { configDefaults } from 'vitest/config';
+
+// A `*.realuse.test.*` file needs a live local service and fails without one, so it runs only when the command names it.
+const namesRealUse = process.argv.some((arg) => arg.includes('.realuse.test.'));
 
 export default defineConfig({
   build: {
@@ -23,6 +27,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    exclude: [...configDefaults.exclude, ...(namesRealUse ? [] : ['**/*.realuse.test.*'])],
     globals: true,
     setupFiles: ['./tests/setup.js'],
     coverage: {
