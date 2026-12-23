@@ -19,11 +19,23 @@ import { decodeReceipt, legacyNoStatus } from './receipt.js'; // legacyNoStatus:
 import { awaitReceipt } from './awaitReceipt.js';
 import { isCallerReason, throwIfAborted } from './abort.js';
 import { APIError } from '../errors/APIError.js';
+import { UnsupportedReceiptError } from '../errors/ReceiptErrors.js';
 import { readEvents } from './sse.js';
 import { resolveIdempotencyKeyForSave, submitWithRetry, mapAdmissionError, snapshotRequest, submissionOptions } from './submit.js';
 import * as diag from '../diagnostics.js';
 
 let warnedLegacyDocumentIngest = false;
+
+const CHECKPOINT_ID = /^ckpt_[0-9a-f]{12}$/;
+
+/** An empty thread or plan id is refused before the request: the server would read it as other work. */
+function refuseEmptySelectors(selectors) {
+  for (const [field, value] of Object.entries(selectors)) {
+    if (value !== '') continue;
+    const message = `${field} must not be empty`;
+    throw new APIError(message, 400, { detail: { code: 'checkpoint_invalid', message, field } });
+  }
+}
 
 function isHttpUrl(source) {
   if (typeof source !== 'string' || !/^https?:\/\//i.test(source)) return false;
@@ -911,6 +923,69 @@ export class MemoryAPI {
 
   async failPlan(planId, reason) {
     return this.api.post(`/memory/plans/${planId}/fail`, { reason });
+  }
+
+  /**
+   * Save where work stopped (CORE-PLAN-NEXT-LOOP-1). Append only: an earlier checkpoint is never edited.
+   * `body` is the contract's SaveCheckpointRequest: `progress` and `next_action` are required; `thread`, `plan_id`,
+   * `blocker`, `sources`, `visibility`, `created_by` and `agent_id` are optional.
+   * A refusal is an `APIError` whose `detail.detail.code` is `checkpoint_invalid` (with `field`), `plan_not_found`,
+   * `next_action_not_ready` (with `unmet_dependencies`) or `checkpoints_off`.
+   * An answer that names no stored checkpoint rejects with `UnsupportedReceiptError`, code `write_outcome_unknown`:
+   * the save may or may not have been stored, so look at the thread before saving again.
+   * @param {Record<string, any>} body
+   */
+  async saveCheckpoint(body) {
+    refuseEmptySelectors({ thread: body?.thread, plan_id: body?.plan_id });
+    let saved = null;
+    try {
+      saved = await this.api.post('/memory/checkpoints', body);
+    } catch (error) {
+      // A success reply that could not be read is as unconfirmed as an empty one. A refusal stays as it is.
+      if (error?.code !== 'invalid_response' && error?.detail !== 'invalid_response') throw error; // diag-door: sdk-made-or-caller-reason
+    }
+    if (saved?.kind !== 'stored' || !CHECKPOINT_ID.test(String(saved?.checkpoint_id))) {
+      throw new UnsupportedReceiptError(
+        'Checkpoint save is unconfirmed: the answer named no stored checkpoint, so it may or may not have been '
+          + 'stored. Call getLatestCheckpoint() and look at the thread before saving again.',
+        'write_outcome_unknown',
+      );
+    }
+    return saved;
+  }
+
+  /**
+   * The checkpoint to resume from: `{state: 'found'|'derived'|'none', checkpoint}`. `none` means nothing was saved.
+   * @param {{thread?: string, planId?: string}} [options]
+   */
+  async getLatestCheckpoint({ thread, planId } = {}) {
+    refuseEmptySelectors({ thread, plan_id: planId });
+    const params = new URLSearchParams();
+    if (thread != null) params.append('thread', thread);
+    if (planId != null) params.append('plan_id', planId);
+    const query = params.toString();
+    return this.api.get(`/memory/checkpoints/latest${query ? `?${query}` : ''}`);
+  }
+
+  /**
+   * Stored checkpoints on a thread, newest first: `{thread, checkpoints}`.
+   * @param {{thread?: string, limit?: number}} [options]
+   */
+  async listCheckpoints({ thread = 'default', limit = 10 } = {}) {
+    refuseEmptySelectors({ thread });
+    const params = new URLSearchParams({ thread, limit: String(limit) });
+    return this.api.get(`/memory/checkpoints?${params}`);
+  }
+
+  /**
+   * One checkpoint by id. Not there for this caller: `APIError` 404 `checkpoint_not_found`.
+   * @param {string} checkpointId - `ckpt_` and 12 hex characters; anything else throws before a request is made.
+   */
+  async getCheckpoint(checkpointId) {
+    if (!CHECKPOINT_ID.test(String(checkpointId))) {
+      throw new Error(`Invalid checkpoint id ${JSON.stringify(checkpointId)}`);
+    }
+    return this.api.get(`/memory/checkpoints/${checkpointId}`);
   }
 
   async link(sourceId, targetId, linkType = 'RELATED') {

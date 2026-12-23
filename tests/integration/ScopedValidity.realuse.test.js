@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Golden rows of SM-SCOPED-VALIDITY-1 against a live local service on throwaway stores. The driver
-// (smart-memory-service/tests/real_use/sdk_js/test_sdk_js_realuse.py) starts the service and sets
+// (smart-memory-service/tests/real_use/sdk_js/sdk_js_realuse_driver.py) starts the service and sets
 // SCOPED_VALIDITY_SERVICE_URL, _FIXTURES, _HEADERS, _FOREIGN_HEADERS and _WORKSPACE_HEADERS. Run without them the file
 // fails, it never skips. The pure serialization cases are in tests/unit/api/ScopedValidity.test.js.
 import { beforeAll, describe, expect, it } from 'vitest';
