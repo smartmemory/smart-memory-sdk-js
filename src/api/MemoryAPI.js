@@ -913,6 +913,50 @@ export class MemoryAPI {
     return this.api.post(`/memory/plans/${planId}/fail`, { reason });
   }
 
+  /**
+   * Save where work stopped (CORE-PLAN-NEXT-LOOP-1). Append only: an earlier checkpoint is never edited.
+   * `body` is the contract's SaveCheckpointRequest: `progress` and `next_action` are required; `thread`, `plan_id`,
+   * `blocker`, `sources`, `visibility`, `created_by` and `agent_id` are optional.
+   * A refusal is an `APIError` whose `detail.detail.code` is `checkpoint_invalid` (with `field`), `plan_not_found`,
+   * `next_action_not_ready` (with `unmet_dependencies`) or `checkpoints_off`.
+   * @param {Record<string, any>} body
+   */
+  async saveCheckpoint(body) {
+    return this.api.post('/memory/checkpoints', body);
+  }
+
+  /**
+   * The checkpoint to resume from: `{state: 'found'|'derived'|'none', checkpoint}`. `none` means nothing was saved.
+   * @param {{thread?: string, planId?: string}} [options]
+   */
+  async getLatestCheckpoint({ thread, planId } = {}) {
+    const params = new URLSearchParams();
+    if (thread != null) params.append('thread', thread);
+    if (planId != null) params.append('plan_id', planId);
+    const query = params.toString();
+    return this.api.get(`/memory/checkpoints/latest${query ? `?${query}` : ''}`);
+  }
+
+  /**
+   * Stored checkpoints on a thread, newest first: `{thread, checkpoints}`.
+   * @param {{thread?: string, limit?: number}} [options]
+   */
+  async listCheckpoints({ thread = 'default', limit = 10 } = {}) {
+    const params = new URLSearchParams({ thread, limit: String(limit) });
+    return this.api.get(`/memory/checkpoints?${params}`);
+  }
+
+  /**
+   * One checkpoint by id. Not there for this caller: `APIError` 404 `checkpoint_not_found`.
+   * @param {string} checkpointId - `ckpt_` and 12 hex characters; anything else throws before a request is made.
+   */
+  async getCheckpoint(checkpointId) {
+    if (!/^ckpt_[0-9a-f]{12}$/.test(String(checkpointId))) {
+      throw new Error(`Invalid checkpoint id ${JSON.stringify(checkpointId)}`);
+    }
+    return this.api.get(`/memory/checkpoints/${checkpointId}`);
+  }
+
   async link(sourceId, targetId, linkType = 'RELATED') {
     return this.api.post('/memory/link', {
       source_id: sourceId,
