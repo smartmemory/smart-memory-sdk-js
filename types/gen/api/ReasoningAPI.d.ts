@@ -12,6 +12,7 @@
  *   POST /memory/reasoning/proof
  *   POST /memory/reasoning/fuzzy-confidence
  *   GET  /memory/reasoning/reviews
+ *   GET  /memory/reasoning/reviews/{review_id}
  *   POST /memory/reasoning/reviews/{review_id}/settle
  */
 export class ReasoningAPI {
@@ -109,6 +110,14 @@ export class ReasoningAPI {
         limit: number;
         offset: number;
     }>;
+    /**
+     * Read one conflict review by id: the same row `listReviews` shows, open or resolved.
+     * Rejects with a 404 when the id is missing, hidden from the caller or another workspace's (the service does not say
+     * which).
+     * @param {string} reviewId
+     * @returns {Promise<Object>} a ConflictReview
+     */
+    getReview(reviewId: string): Promise<Object>;
     /**
      * Settle one review. The server records the authenticated caller as the actor; the body never names one
      * (a body `actor` is a 422). An identical retry returns the stored receipt; a different decision is a 409.
