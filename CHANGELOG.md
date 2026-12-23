@@ -1,3 +1,7 @@
+## Unreleased - The delete answer can say why a decision's note stays (BUG-DASH-DECISION-ROWS-DOUBLED-1)
+
+- feat(types): `MemoryDeleteResult` has the optional field `source_note_kept`: `other_author`, `still_used`, `no_right` or `not_checked`. The service sends it only when a decision was deleted and the note it was made from stays. `memories.delete()` itself is unchanged.
+
 ## Unreleased - Logout ends the session on the server, and a page that knows of another person leaves that session alone (BUG-SDK-JS-RELEASE-REVIEW-2028-1)
 
 - **Behaviour change since 2.0.23:** `logout()` now also ends the session on the server for a cookie client that names no `endpoints.logout`. In 2.0.23 such a logout only forgot the session in the browser, and the session stayed usable on the server until it expired. `endpoints.logout: null` keeps the old, local-only sign-out.

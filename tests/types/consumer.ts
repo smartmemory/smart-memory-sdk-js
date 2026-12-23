@@ -137,9 +137,10 @@ import type { MemoryDeleteResult as CoreDeleteResult } from '@smartmemory/sdk-js
 export async function namedDelete(): Promise<CoreDeleteResult> {
   const deleted: MemoryDeleteResult = await client.memories.delete('mem_1');
   const left: string[] = deleted.erasure_pending ?? [];
+  const kept: 'other_author' | 'still_used' | 'no_right' | 'not_checked' | undefined = deleted.source_note_kept;
   // @ts-expect-error status is a string
   const wrong: number = deleted.status;
-  void left; void wrong; void deleted.some_newer_field;
+  void left; void kept; void wrong; void deleted.some_newer_field;
   return deleted;
 }
 type CreateWait = NonNullable<Parameters<MemoryAPI['create']>[0]['wait']>;
