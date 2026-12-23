@@ -1,3 +1,10 @@
+## Unreleased - What changed in the rules between two dates (DECISION-COMPARE-DATES-1, 2026-12-24)
+
+- feat: `decisions.compareDates({ from, to, site })` reads `GET /memory/decisions/compare`: the rules added, replaced, retracted, restored or ended between two dates, with the old and new text, when each took effect and who recorded it, plus `counts` (with `unchanged`) and `undated`. A bare day is the end of that day, UTC. Refusals keep their `code` (`invalid_date`, `reversed_dates`, `invalid_site`).
+- fix: `compare` is a reserved segment under `/memory/decisions/`, so an id spelled that way is refused before a request.
+- Needs a service that carries DECISION-COMPARE-DATES-1.
+- test: `tests/unit/api/CompareDates.test.js` (recorded responses).
+
 ## Unreleased - Choose what an export writes and what an import takes (EXPORT-IMPORT-FILTERS-1)
 
 - feat: `exportOkf({ filters })` and `importOkf(archive, { filters })` take the same filter object: `kinds`, `from_date`, `to_date`, `date_field`, `tags`, `sources`, `note_ids`, `withheld_fields` and `leave_out`. Without it nothing changes: the export is the full copy and the import takes the whole file.
