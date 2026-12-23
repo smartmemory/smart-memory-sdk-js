@@ -1,3 +1,6 @@
+## Unreleased - The delete answer can say why a decision's note stays (BUG-DASH-DECISION-ROWS-DOUBLED-1)
+
+- feat(types): `MemoryDeleteResult` has the optional field `source_note_kept`: `other_author`, `still_used`, `no_right` or `not_checked`. The service sends it only when a decision was deleted and the note it was made from stays. `memories.delete()` itself is unchanged.
 ## Unreleased - Read one review by id (REVIEW-SINGLE-READ-1, 2026-12-22)
 
 - feat: `ReasoningAPI.getReview(reviewId)` reads `GET /memory/reasoning/reviews/{review_id}`: the row `listReviews` shows, or a 404.
