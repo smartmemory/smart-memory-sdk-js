@@ -5,6 +5,13 @@
 - Needs a service that carries EXPORT-IMPORT-FILTERS-1. An older one ignores the filters and answers with the full copy.
 - test: `tests/unit/api/OkfPortability.test.js`, `tests/types/consumer.ts`.
 
+## Unreleased - The scoped validity golden rows run in the release's real-use run (SDK-JS-2-0-28-PUBLISH)
+
+- test: the golden rows that need a live service moved from `tests/unit/api/ScopedValidity.test.js` to `tests/integration/ScopedValidity.realuse.test.js`. The release's real-use run runs them and needs every row green. Before, a plain local `npm test` was red without a service.
+- test: a `*.realuse.test.*` file runs only when the command names it, so `npm test` leaves it out (`vite.config.js`). Named without a service, the scoped validity file fails and says what is missing. It has no skipped row any more (OPS-LAND-SERVICE-BACKED-WEB-TESTS-1).
+- test: `ApiKeyWorkspace.realuse.test.js` and `WorkflowAPI.realuse.test.js` the same way.
+- test: G12 expects the service's refusal (`DecisionHistoryProtectedError`, 409) of a general edit of a decision's go-live dates. The service refuses it since DECISION-DOOR-1. No change of the SDK.
+
 ## Unreleased - Work checkpoints (CONTINUITY-SDK-1)
 
 - feat: `memories.saveCheckpoint(body)`, `getLatestCheckpoint({ thread, planId })`, `listCheckpoints({ thread, limit })` and `getCheckpoint(checkpointId)` call the `/memory/checkpoints` routes. A saved checkpoint holds the progress, what blocks it and one next action. When nothing was saved the answer is `state: "none"`.
