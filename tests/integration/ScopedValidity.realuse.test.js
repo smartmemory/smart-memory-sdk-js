@@ -1,8 +1,8 @@
 // @vitest-environment node
-// Golden rows of SM-SCOPED-VALIDITY-1 against a live local service on throwaway stores. The release real-use run sets
-// SCOPED_VALIDITY_SERVICE_URL, _FIXTURES, _HEADERS, _FOREIGN_HEADERS and _WORKSPACE_HEADERS and requires every row to
-// pass (smart-memory-ops/units/SDK-JS-2-0-28-PUBLISH/realuse_extra.py). Without the URL the group skips with a visible
-// reason. The pure serialization cases are in tests/unit/api/ScopedValidity.test.js.
+// Golden rows of SM-SCOPED-VALIDITY-1 against a live local service on throwaway stores. The driver
+// (smart-memory-service/tests/real_use/sdk_js/test_sdk_js_realuse.py) starts the service and sets
+// SCOPED_VALIDITY_SERVICE_URL, _FIXTURES, _HEADERS, _FOREIGN_HEADERS and _WORKSPACE_HEADERS. Run without them the file
+// fails, it never skips. The pure serialization cases are in tests/unit/api/ScopedValidity.test.js.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -25,15 +25,12 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 
-const live = Boolean(process.env.SCOPED_VALIDITY_SERVICE_URL);
-const skipReason = 'SKIPPED ScopedValidity golden rows: SCOPED_VALIDITY_SERVICE_URL is not set (no local service run)';
-it.skipIf(live)(skipReason, ({ skip }) => { console.warn(skipReason); skip(skipReason); });
-
-describe.skipIf(!live)('real local service golden', { timeout: 30000 }, () => {
+describe('real local service golden', { timeout: 30000 }, () => {
   let memory, decisions, foreign, otherWorkspace, base, fixture;
   const ids = {};
   beforeAll(() => {
     const url = process.env.SCOPED_VALIDITY_SERVICE_URL;
+    if (!url) throw new Error('SCOPED_VALIDITY_SERVICE_URL is not set: this file needs a live local service, run it through its driver');
     fixture = JSON.parse(readFileSync(process.env.SCOPED_VALIDITY_FIXTURES, 'utf8'));
     expect(fixture.version).toBe(pin.version);
     expect(createHash('sha256').update(canonical(fixture)).digest('hex')).toBe(pin.digest);
