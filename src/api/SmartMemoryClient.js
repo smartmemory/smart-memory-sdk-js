@@ -37,6 +37,7 @@ import { PolicyAPI } from './PolicyAPI.js';
 import { VectorAPI } from './VectorAPI.js';
 import { UpgradeNudgeAPI } from './UpgradeNudgeAPI.js';
 import { AuditAPI } from './AuditAPI.js';
+import { okfFilterQuery } from './okfFilters.js';
 
 /**
  * Main entry point for SmartMemory SDK.
@@ -125,11 +126,15 @@ export class SmartMemoryClient {
    * @param {Object} [options]
    * @param {boolean} [options.vectors=true] Add each item's stored vector so an import with the same embedder skips
    *   re-embedding (BUG-OKF-IMPORT-SLOW-1); false gives a smaller file.
+   * @param {import('./okfFilters.js').OkfFilters} [options.filters] Keep only what it names (EXPORT-IMPORT-FILTERS-1).
+   *   Without it the file is the full copy. The file's index names what was left out and why.
    * @returns {Promise<ArrayBuffer>}
    */
-  async exportOkf({ vectors } = {}) {
-    const query = vectors === undefined ? '' : `?vectors=${vectors ? 'true' : 'false'}`;
-    return this._api.requestBinary(`/memory/okf/export${query}`, { method: 'GET' });
+  async exportOkf({ vectors, filters } = {}) {
+    const query = okfFilterQuery(filters);
+    if (vectors !== undefined) query.set('vectors', vectors ? 'true' : 'false');
+    const qs = query.toString();
+    return this._api.requestBinary(`/memory/okf/export${qs ? `?${qs}` : ''}`, { method: 'GET' });
   }
 
   /**
@@ -148,18 +153,21 @@ export class SmartMemoryClient {
    *   `review.supersession = retire`) into this workspace (IMPORT-CARRY-LOOSENED-SETTINGS-1). Honoured only for an API
    *   key with the `admin:settings` scope importing an export of its own account; otherwise each such setting is named
    *   in `settings.not_applied` with the reason, and `settings.carry_loosened` says whether it was honoured.
+   * @param {import('./okfFilters.js').OkfFilters} [options.filters] Take only what it names (EXPORT-IMPORT-FILTERS-1).
+   *   Without it the whole file is taken. `filter.import` in the answer counts what was left out and why.
    * @returns {Promise<{ imported: number, failed: number, workspace_id: string, created: number, merged: number,
    *   links_added: number, replacements_restored: number, replacements_not_restored: number, warnings: string[],
    *   vectors_in_file?: number, vectors_reused?: number, vectors_refused?: Object<string, number>,
-   *   vectors_sampled?: number } | { run_id: string, status: string, total: number, deadline_at: number }>}
+   *   vectors_sampled?: number, filter?: { import: Object | null, export: Object | null } } |
+   *   { run_id: string, status: string, total: number, deadline_at: number }>}
    */
-  async importOkf(archive, { background = false, carryLoosenedSettings = false } = {}) {
+  async importOkf(archive, { background = false, carryLoosenedSettings = false, filters } = {}) {
+    const query = okfFilterQuery(filters);
     const bundle = archive instanceof Blob
       ? archive
       : new Blob([archive], { type: 'application/gzip' });
     const formData = new FormData();
     formData.append('file', bundle, 'smartmemory-okf-import.tar.gz');
-    const query = new URLSearchParams();
     if (background) query.set('background', 'true');
     if (carryLoosenedSettings) query.set('carry_loosened_settings', 'true');
     const qs = query.toString();

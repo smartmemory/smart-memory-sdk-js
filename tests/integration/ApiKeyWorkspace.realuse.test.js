@@ -1,19 +1,17 @@
 // SVC-API-KEY-WORKSPACE-1, note K6 (JS half): one `createAPIKey` call makes a workspace-bound key and `listAPIKeys` reads the
 // workspace back. Frozen notes: smart-memory-ops/units/SVC-API-KEY-WORKSPACE-1/real-use-notes.md.
 // KEY_REALUSE_FILE names a JSON file the run's driver writes: {url, workspace, token} for a signed-in person on a local
-// service with throwaway stores. Without it the suite skips with a visible reason.
+// service with throwaway stores (smart-memory-service/tests/real_use/sdk_js/). Without it the file fails, it never skips.
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import { SmartMemoryClient } from '../../src/api/SmartMemoryClient.js';
 
 const FILE = process.env.KEY_REALUSE_FILE;
-const skipReason = 'API key workspace real-use note K6 skipped: KEY_REALUSE_FILE is not set (no local service run)';
 
-it.skipIf(Boolean(FILE))(skipReason, ({ skip }) => { console.warn(skipReason); skip(skipReason); });
-
-describe.skipIf(!FILE)('API key workspace binding (K6, JS SDK)', { timeout: 30000 }, () => {
+describe('API key workspace binding (K6, JS SDK)', { timeout: 30000 }, () => {
   it('one call binds the key to the workspace and the list reads it back', async () => {
+    if (!FILE) throw new Error('KEY_REALUSE_FILE is not set: this file needs a live local service, run it through its driver');
     const fx = JSON.parse(readFileSync(FILE, 'utf8'));
     const client = new SmartMemoryClient({ apiBaseUrl: fx.url, apiKey: fx.token, storage: 'memory' });
     client.setWorkspaceId(fx.workspace);
