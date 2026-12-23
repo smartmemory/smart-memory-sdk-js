@@ -1,3 +1,10 @@
+## Unreleased - Choose what an export writes and what an import takes (EXPORT-IMPORT-FILTERS-1)
+
+- feat: `exportOkf({ filters })` and `importOkf(archive, { filters })` take the same filter object: `kinds`, `from_date`, `to_date`, `date_field`, `tags`, `sources`, `note_ids`, `withheld_fields` and `leave_out`. Without it nothing changes: the export is the full copy and the import takes the whole file.
+- An empty list rejects before any call, because it would have asked for the full copy. A filter name the server does not know rejects with the server's 422.
+- Needs a service that carries EXPORT-IMPORT-FILTERS-1. An older one ignores the filters and answers with the full copy.
+- test: `tests/unit/api/OkfPortability.test.js`, `tests/types/consumer.ts`.
+
 ## Unreleased - The scoped validity golden rows run in the release's real-use run (SDK-JS-2-0-28-PUBLISH)
 
 - test: the golden rows that need a live service moved from `tests/unit/api/ScopedValidity.test.js` to `tests/integration/ScopedValidity.realuse.test.js`. The release's real-use run runs them and needs every row green. Before, a plain local `npm test` was red without a service.

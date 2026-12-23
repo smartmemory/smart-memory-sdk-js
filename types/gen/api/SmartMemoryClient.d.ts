@@ -66,10 +66,13 @@ export class SmartMemoryClient {
      * @param {Object} [options]
      * @param {boolean} [options.vectors=true] Add each item's stored vector so an import with the same embedder skips
      *   re-embedding (BUG-OKF-IMPORT-SLOW-1); false gives a smaller file.
+     * @param {import('./okfFilters.js').OkfFilters} [options.filters] Keep only what it names (EXPORT-IMPORT-FILTERS-1).
+     *   Without it the file is the full copy. The file's index names what was left out and why.
      * @returns {Promise<ArrayBuffer>}
      */
     exportOkf(options?: {
         vectors?: boolean | undefined;
+        filters?: import("./okfFilters.js").OkfFilters | undefined;
     }): Promise<ArrayBuffer>;
     /**
      * Import a gzipped OKF bundle into the current workspace.
@@ -87,14 +90,18 @@ export class SmartMemoryClient {
      *   `review.supersession = retire`) into this workspace (IMPORT-CARRY-LOOSENED-SETTINGS-1). Honoured only for an API
      *   key with the `admin:settings` scope importing an export of its own account; otherwise each such setting is named
      *   in `settings.not_applied` with the reason, and `settings.carry_loosened` says whether it was honoured.
+     * @param {import('./okfFilters.js').OkfFilters} [options.filters] Take only what it names (EXPORT-IMPORT-FILTERS-1).
+     *   Without it the whole file is taken. `filter.import` in the answer counts what was left out and why.
      * @returns {Promise<{ imported: number, failed: number, workspace_id: string, created: number, merged: number,
      *   links_added: number, replacements_restored: number, replacements_not_restored: number, warnings: string[],
      *   vectors_in_file?: number, vectors_reused?: number, vectors_refused?: Object<string, number>,
-     *   vectors_sampled?: number } | { run_id: string, status: string, total: number, deadline_at: number }>}
+     *   vectors_sampled?: number, filter?: { import: Object | null, export: Object | null } } |
+     *   { run_id: string, status: string, total: number, deadline_at: number }>}
      */
     importOkf(archive: Blob | ArrayBuffer | Uint8Array, options?: {
         background?: boolean | undefined;
         carryLoosenedSettings?: boolean | undefined;
+        filters?: import("./okfFilters.js").OkfFilters | undefined;
     }): Promise<{
         imported: number;
         failed: number;
@@ -111,6 +118,10 @@ export class SmartMemoryClient {
             [x: string]: number;
         };
         vectors_sampled?: number;
+        filter?: {
+            import: Object | null;
+            export: Object | null;
+        };
     } | {
         run_id: string;
         status: string;

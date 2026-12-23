@@ -124,6 +124,10 @@ export const restoredAsk: AskResult = olderSavedAsk;
 export const importWithCarry = (a: Uint8Array) => client.importOkf(a, { carryLoosenedSettings: true });
 export const importWithoutCarry = (a: Uint8Array) => client.importOkf(a);
 
+// EXPORT-IMPORT-FILTERS-1: both directions take the same typed filters.
+export const exportDecisions = () => client.exportOkf({ filters: { kinds: ['decision'], from_date: '2026-11-01' } });
+export const importRed = (a: Uint8Array) => client.importOkf(a, { filters: { tags: 'red', withheld_fields: 'leave_out' } });
+
 // AUDIT-LOG-FU-CLIENT-1: the public audit API is declared (N3), and a misspelled option is reported (N4).
 const auditPage: Promise<{ events: object[]; next_cursor: string | null }> = client.audit.listEvents('ws', { kinds: ['memory.create'], limit: 5 });
 const auditCode: string | null = client.audit.errorCode(new APIError('x', 402));
