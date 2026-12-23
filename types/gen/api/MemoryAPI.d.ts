@@ -678,6 +678,8 @@ export class MemoryAPI {
      * `blocker`, `sources`, `visibility`, `created_by` and `agent_id` are optional.
      * A refusal is an `APIError` whose `detail.detail.code` is `checkpoint_invalid` (with `field`), `plan_not_found`,
      * `next_action_not_ready` (with `unmet_dependencies`) or `checkpoints_off`.
+     * An answer that names no stored checkpoint rejects with `UnsupportedReceiptError`, code `write_outcome_unknown`:
+     * the save may or may not have been stored, so look at the thread before saving again.
      * @param {Record<string, any>} body
      */
     saveCheckpoint(body: Record<string, any>): Promise<any>;

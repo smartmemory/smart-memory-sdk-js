@@ -6,11 +6,15 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import { MemoryAPI } from '../src/api/MemoryAPI.js';
 import { SmartMemoryClient } from '../src/api/SmartMemoryClient.js';
+import { APIError } from '../src/errors/APIError.js';
+import { UnsupportedReceiptError } from '../src/errors/ReceiptErrors.js';
 
 const ID = 'ckpt_0123456789ab';
+const RECEIPT = { kind: 'stored', checkpoint_id: ID };
+const ACTION = { text: 'Ask Dana', action_kind: 'ask' };
 
-function fake() {
-  const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})) };
+function fake(receipt = RECEIPT) {
+  const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => receipt) };
   return { api, memories: new MemoryAPI(api) };
 }
 
@@ -40,6 +44,50 @@ describe('checkpoint request shapes', () => {
       await expect(memories.getCheckpoint(bad)).rejects.toThrow('Invalid checkpoint id');
     }
     expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('refuses an empty thread or plan id before any request', async () => {
+    const { api, memories } = fake();
+    const body = { progress: 'Half done', next_action: ACTION };
+    const refusals = [
+      ['thread', () => memories.saveCheckpoint({ ...body, thread: '' })],
+      ['plan_id', () => memories.saveCheckpoint({ ...body, plan_id: '' })],
+      ['thread', () => memories.getLatestCheckpoint({ thread: '' })],
+      ['plan_id', () => memories.getLatestCheckpoint({ planId: '' })],
+      ['thread', () => memories.listCheckpoints({ thread: '' })],
+    ];
+    for (const [field, call] of refusals) {
+      const error = await call().catch((e) => e);
+      expect([error.name, error.status, error.detail?.detail?.code, error.detail?.detail?.field])
+        .toEqual(['APIError', 400, 'checkpoint_invalid', field]);
+    }
+    expect(api.get).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('never reports a save without a stored receipt as saved', async () => {
+    const replies = [null, undefined, {}, [], 'ok', { kind: 'stored', checkpoint_id: null },
+      { kind: 'derived', checkpoint_id: ID }, { kind: 'stored', checkpoint_id: 'Half done' }];
+    for (const reply of replies) {
+      const { api, memories } = fake();
+      api.post.mockResolvedValue(reply);
+      const error = await memories.saveCheckpoint({ progress: 'Half done', next_action: ACTION }).catch((e) => e);
+      expect(error).toBeInstanceOf(UnsupportedReceiptError);
+      expect(error.code).toBe('write_outcome_unknown');
+      expect(error.message).toContain('look at the thread before saving again');
+      expect(error.message).not.toContain('Half done');
+      expect(api.post).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('treats an unreadable success body as unconfirmed and keeps a refusal as it is', async () => {
+    const { api, memories } = fake();
+    api.post.mockRejectedValueOnce(new APIError('Response body could not be read', 200, 'invalid_response'));
+    const unread = await memories.saveCheckpoint({ progress: 'x', next_action: ACTION }).catch((e) => e);
+    expect(unread.code).toBe('write_outcome_unknown');
+    const refusal = new APIError('not ready', 409, { detail: { code: 'next_action_not_ready' } });
+    api.post.mockRejectedValueOnce(refusal);
+    await expect(memories.saveCheckpoint({ progress: 'x', next_action: ACTION })).rejects.toBe(refusal);
   });
 });
 
