@@ -1,3 +1,10 @@
+## Unreleased - Choose what an export writes and what an import takes (EXPORT-IMPORT-FILTERS-1)
+
+- feat: `exportOkf({ filters })` and `importOkf(archive, { filters })` take the same filter object: `kinds`, `from_date`, `to_date`, `date_field`, `tags`, `sources`, `note_ids`, `withheld_fields` and `leave_out`. Without it nothing changes: the export is the full copy and the import takes the whole file.
+- An empty list rejects before any call, because it would have asked for the full copy. A filter name the server does not know rejects with the server's 422.
+- Needs a service that carries EXPORT-IMPORT-FILTERS-1. An older one ignores the filters and answers with the full copy.
+- test: `tests/unit/api/OkfPortability.test.js`, `tests/types/consumer.ts`.
+
 ## Unreleased - Logout ends the session on the server, and a page that knows of another person leaves that session alone (BUG-SDK-JS-RELEASE-REVIEW-2028-1)
 
 - **Behaviour change since 2.0.23:** `logout()` now also ends the session on the server for a cookie client that names no `endpoints.logout`. In 2.0.23 such a logout only forgot the session in the browser, and the session stayed usable on the server until it expired. `endpoints.logout: null` keeps the old, local-only sign-out.

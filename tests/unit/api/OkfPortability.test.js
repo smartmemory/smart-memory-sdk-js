@@ -112,4 +112,54 @@ describe('OKF portability', () => {
     await client.importOkf(ARCHIVE);
     expect(fetchFn.mock.calls[2][0]).toBe(`${BASE_URL}/memory/okf/import`);
   });
+
+  const FILTERS = {
+    kinds: ['decision', 'semantic'],
+    from_date: '2026-11-01',
+    to_date: new Date(Date.UTC(2026, 10, 30, 12)),
+    tags: 'a,b',
+    sources: undefined,
+    leave_out: ['graph', 'ontology']
+  };
+  const FILTER_QUERY = 'kinds=decision&kinds=semantic&from_date=2026-11-01&to_date=2026-11-30T12%3A00%3A00.000Z'
+    + '&tags=a%2Cb&leave_out=graph%2Contology';
+
+  it('sends the same filters on export and import (EXPORT-IMPORT-FILTERS-1)', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      arrayBuffer: () => Promise.resolve(ARCHIVE.buffer),
+      json: () => Promise.resolve({ imported: 0 })
+    });
+    const client = clientWith(fetchFn);
+
+    await client.exportOkf({ vectors: false, filters: FILTERS });
+    expect(fetchFn.mock.calls[0][0]).toBe(`${BASE_URL}/memory/okf/export?${FILTER_QUERY}&vectors=false`);
+    await client.importOkf(ARCHIVE, { background: true, filters: FILTERS });
+    expect(fetchFn.mock.calls[1][0]).toBe(`${BASE_URL}/memory/okf/import?${FILTER_QUERY}&background=true`);
+  });
+
+  it('refuses an empty filter list instead of asking for the full copy (EXPORT-IMPORT-FILTERS-1)', async () => {
+    const fetchFn = vi.fn();
+    const client = clientWith(fetchFn);
+
+    await expect(client.exportOkf({ filters: { tags: [] } })).rejects.toThrow('filters.tags is empty');
+    await expect(client.importOkf(ARCHIVE, { filters: { note_ids: [] } })).rejects.toThrow('filters.note_ids is empty');
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('sends an unknown filter name on and rejects with the 422 (EXPORT-IMPORT-FILTERS-1)', async () => {
+    const answer = { detail: { error_type: 'unknown_option', unknown: ['kindz'] } };
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 422,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: () => Promise.resolve(answer),
+      text: () => Promise.resolve(JSON.stringify(answer))
+    });
+    const client = clientWith(fetchFn);
+
+    await expect(client.exportOkf({ filters: { kindz: 'decision' } })).rejects.toMatchObject({ status: 422 });
+    expect(fetchFn.mock.calls[0][0]).toBe(`${BASE_URL}/memory/okf/export?kindz=decision`);
+  });
 });
