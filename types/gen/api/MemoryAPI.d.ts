@@ -672,6 +672,36 @@ export class MemoryAPI {
         graduate?: boolean | undefined;
     }): Promise<any>;
     failPlan(planId: any, reason: any): Promise<any>;
+    /**
+     * Save where work stopped (CORE-PLAN-NEXT-LOOP-1). Append only: an earlier checkpoint is never edited.
+     * `body` is the contract's SaveCheckpointRequest: `progress` and `next_action` are required; `thread`, `plan_id`,
+     * `blocker`, `sources`, `visibility`, `created_by` and `agent_id` are optional.
+     * A refusal is an `APIError` whose `detail.detail.code` is `checkpoint_invalid` (with `field`), `plan_not_found`,
+     * `next_action_not_ready` (with `unmet_dependencies`) or `checkpoints_off`.
+     * @param {Record<string, any>} body
+     */
+    saveCheckpoint(body: Record<string, any>): Promise<any>;
+    /**
+     * The checkpoint to resume from: `{state: 'found'|'derived'|'none', checkpoint}`. `none` means nothing was saved.
+     * @param {{thread?: string, planId?: string}} [options]
+     */
+    getLatestCheckpoint(options?: {
+        thread?: string;
+        planId?: string;
+    }): Promise<any>;
+    /**
+     * Stored checkpoints on a thread, newest first: `{thread, checkpoints}`.
+     * @param {{thread?: string, limit?: number}} [options]
+     */
+    listCheckpoints(options?: {
+        thread?: string;
+        limit?: number;
+    }): Promise<any>;
+    /**
+     * One checkpoint by id. Not there for this caller: `APIError` 404 `checkpoint_not_found`.
+     * @param {string} checkpointId - `ckpt_` and 12 hex characters; anything else throws before a request is made.
+     */
+    getCheckpoint(checkpointId: string): Promise<any>;
     link(sourceId: any, targetId: any, linkType?: string): Promise<any>;
     enrich(itemId: any, routines?: any[]): Promise<any>;
     /**
