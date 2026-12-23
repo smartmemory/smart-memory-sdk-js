@@ -1,6 +1,7 @@
-## Unreleased - The scoped validity golden test matches the service (SDK-JS-2-0-28-PUBLISH)
+## Unreleased - The scoped validity golden rows run in the release's real-use run (SDK-JS-2-0-28-PUBLISH)
 
-- test: G12 of `tests/unit/api/ScopedValidity.test.js` expects the service's refusal (`DecisionHistoryProtectedError`, 409) of a general edit of a decision's go-live dates. The service refuses it since DECISION-DOOR-1. No change of the SDK.
+- test: the golden rows that need a live service moved from `tests/unit/api/ScopedValidity.test.js` to `tests/integration/ScopedValidity.realuse.test.js`. The release's real-use run runs them and needs every row green. Without `SCOPED_VALIDITY_SERVICE_URL` they skip with a visible reason; before, a plain local `npm test` was red without a service.
+- test: G12 expects the service's refusal (`DecisionHistoryProtectedError`, 409) of a general edit of a decision's go-live dates. The service refuses it since DECISION-DOOR-1. No change of the SDK.
 
 ## Unreleased - Logout ends the session on the server, and a page that knows of another person leaves that session alone (BUG-SDK-JS-RELEASE-REVIEW-2028-1)
 
