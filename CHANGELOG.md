@@ -1,3 +1,9 @@
+## Unreleased - An import leaves out notes deleted in the workspace (BUG-SERVICE-IMPORT-BRINGS-BACK-DELETED-1)
+
+- feat: `importOkf(archive, { restoreDeleted: true })` brings back notes that were deleted in the workspace after the backup was made. Without it they stay out, and `deleted_here` in the answer says so (`left_out`, `others_left_out`).
+- Needs a service that carries BUG-SERVICE-IMPORT-BRINGS-BACK-DELETED-1. An older one ignores the option and brings deleted notes back.
+- test: `tests/unit/api/OkfPortability.test.js`, `tests/types/consumer.ts`.
+
 ## Unreleased - Choose what an export writes and what an import takes (EXPORT-IMPORT-FILTERS-1)
 
 - feat: `exportOkf({ filters })` and `importOkf(archive, { filters })` take the same filter object: `kinds`, `from_date`, `to_date`, `date_field`, `tags`, `sources`, `note_ids`, `withheld_fields` and `leave_out`. Without it nothing changes: the export is the full copy and the import takes the whole file.

@@ -128,6 +128,12 @@ export const importWithoutCarry = (a: Uint8Array) => client.importOkf(a);
 export const exportDecisions = () => client.exportOkf({ filters: { kinds: ['decision'], from_date: '2026-11-01' } });
 export const importRed = (a: Uint8Array) => client.importOkf(a, { filters: { tags: 'red', withheld_fields: 'leave_out' } });
 
+// BUG-SERVICE-IMPORT-BRINGS-BACK-DELETED-1: a TS caller can ask for deleted notes back and read what was left out.
+export const importRestoring = async (a: Uint8Array): Promise<number> => {
+  const answer = await client.importOkf(a, { restoreDeleted: true });
+  return 'deleted_here' in answer ? answer.deleted_here?.left_out ?? 0 : 0;
+};
+
 // AUDIT-LOG-FU-CLIENT-1: the public audit API is declared (N3), and a misspelled option is reported (N4).
 const auditPage: Promise<{ events: object[]; next_cursor: string | null }> = client.audit.listEvents('ws', { kinds: ['memory.create'], limit: 5 });
 const auditCode: string | null = client.audit.errorCode(new APIError('x', 402));

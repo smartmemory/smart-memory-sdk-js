@@ -113,6 +113,18 @@ describe('OKF portability', () => {
     expect(fetchFn.mock.calls[2][0]).toBe(`${BASE_URL}/memory/okf/import`);
   });
 
+  it('brings deleted notes back only when told (BUG-SERVICE-IMPORT-BRINGS-BACK-DELETED-1)', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ imported: 0 }) });
+    const client = clientWith(fetchFn);
+
+    await client.importOkf(ARCHIVE, { restoreDeleted: true });
+    expect(fetchFn.mock.calls[0][0]).toBe(`${BASE_URL}/memory/okf/import?restore_deleted=true`);
+    await client.importOkf(ARCHIVE, { background: true, restoreDeleted: true });
+    expect(fetchFn.mock.calls[1][0]).toBe(`${BASE_URL}/memory/okf/import?background=true&restore_deleted=true`);
+    await client.importOkf(ARCHIVE, { restoreDeleted: false });
+    expect(fetchFn.mock.calls[2][0]).toBe(`${BASE_URL}/memory/okf/import`);
+  });
+
   const FILTERS = {
     kinds: ['decision', 'semantic'],
     from_date: '2026-11-01',

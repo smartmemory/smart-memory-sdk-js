@@ -153,15 +153,20 @@ export class SmartMemoryClient {
    *   `review.supersession = retire`) into this workspace (IMPORT-CARRY-LOOSENED-SETTINGS-1). Honoured only for an API
    *   key with the `admin:settings` scope importing an export of its own account; otherwise each such setting is named
    *   in `settings.not_applied` with the reason, and `settings.carry_loosened` says whether it was honoured.
+   * @param {boolean} [options.restoreDeleted=false] Bring back notes that were deleted in this workspace after the
+   *   file was made (BUG-SERVICE-IMPORT-BRINGS-BACK-DELETED-1). Without it they stay out and `deleted_here` says so:
+   *   `left_out` counts the deletions you may know of, `others_left_out` is true when somebody else deleted others.
+   *   The server knows of deletions only on the Team and Enterprise plans, for a limited time.
    * @param {import('./okfFilters.js').OkfFilters} [options.filters] Take only what it names (EXPORT-IMPORT-FILTERS-1).
    *   Without it the whole file is taken. `filter.import` in the answer counts what was left out and why.
    * @returns {Promise<{ imported: number, failed: number, workspace_id: string, created: number, merged: number,
    *   links_added: number, replacements_restored: number, replacements_not_restored: number, warnings: string[],
    *   vectors_in_file?: number, vectors_reused?: number, vectors_refused?: Object<string, number>,
-   *   vectors_sampled?: number, filter?: { import: Object | null, export: Object | null } } |
+   *   vectors_sampled?: number, filter?: { import: Object | null, export: Object | null },
+   *   deleted_here?: { left_out: number, others_left_out: boolean } } |
    *   { run_id: string, status: string, total: number, deadline_at: number }>}
    */
-  async importOkf(archive, { background = false, carryLoosenedSettings = false, filters } = {}) {
+  async importOkf(archive, { background = false, carryLoosenedSettings = false, restoreDeleted = false, filters } = {}) {
     const query = okfFilterQuery(filters);
     const bundle = archive instanceof Blob
       ? archive
@@ -170,6 +175,7 @@ export class SmartMemoryClient {
     formData.append('file', bundle, 'smartmemory-okf-import.tar.gz');
     if (background) query.set('background', 'true');
     if (carryLoosenedSettings) query.set('carry_loosened_settings', 'true');
+    if (restoreDeleted) query.set('restore_deleted', 'true');
     const qs = query.toString();
     return this._api.postForm(`/memory/okf/import${qs ? `?${qs}` : ''}`, formData);
   }
