@@ -1,7 +1,7 @@
 // SM-WORKFLOW-CLIENTS-1: notes B6 and P1 through `client.workflows` against a running service on throwaway stores.
 // Frozen notes: smart-memory-ops/units/SM-WORKFLOW-CLIENTS-1/real-use-notes.md (made-up world).
 // WF_REALUSE_FILE names a JSON file the run's driver writes: {url, workspace, tokens: {kyle, rina, theo, ada},
-// ids: {...}} for members it made in one workspace. Without it the suite skips with a visible reason.
+// ids: {...}} for members it made in one workspace (smart-memory-service/tests/real_use/sdk_js/). Without it the file fails, it never skips.
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -9,7 +9,6 @@ import { SmartMemoryClient } from '../../src/api/SmartMemoryClient.js';
 
 const FILE = process.env.WF_REALUSE_FILE;
 const POST = { kind: 'post idea', id: 'post-why-memory' };
-const skipReason = 'workflow real-use notes skipped: WF_REALUSE_FILE is not set (no local service run)';
 
 const postsSpec = () => ({
   name: "Rina's Posts", level: 'private', item_kinds: ['post idea'],
@@ -25,14 +24,13 @@ const outreachSpec = () => ({
   stages: [{ label: 'Found', marker: 'open' }, { label: 'Checked', marker: 'open' }],
 });
 
-it.skipIf(Boolean(FILE))(skipReason, ({ skip }) => { console.warn(skipReason); skip(skipReason); });
-
-describe.skipIf(!FILE)('workflow real-use notes (B6, P1)', { timeout: 30000 }, () => {
+describe('workflow real-use notes (B6, P1)', { timeout: 30000 }, () => {
   let fx;
   let as;
   let world;
 
   beforeAll(async () => {
+    if (!FILE) throw new Error('WF_REALUSE_FILE is not set: this file needs a live local service, run it through its driver');
     fx = JSON.parse(readFileSync(FILE, 'utf8'));
     as = (name) => {
       // A static bearer (the member's access token), sent as `Authorization: Bearer ...`.
