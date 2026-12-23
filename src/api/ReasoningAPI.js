@@ -11,6 +11,7 @@
  *   POST /memory/reasoning/proof
  *   POST /memory/reasoning/fuzzy-confidence
  *   GET  /memory/reasoning/reviews
+ *   GET  /memory/reasoning/reviews/{review_id}
  *   POST /memory/reasoning/reviews/{review_id}/settle
  */
 export class ReasoningAPI {
@@ -136,6 +137,17 @@ export class ReasoningAPI {
   async listReviews({ status = 'open', limit = 50, offset = 0 } = {}) {
     const query = new URLSearchParams({ status, limit: String(limit), offset: String(offset) });
     return this.api.get(`/memory/reasoning/reviews?${query}`);
+  }
+
+  /**
+   * Read one conflict review by id: the same row `listReviews` shows, open or resolved.
+   * Rejects with a 404 when the id is missing, hidden from the caller or another workspace's (the service does not say
+   * which).
+   * @param {string} reviewId
+   * @returns {Promise<Object>} a ConflictReview
+   */
+  async getReview(reviewId) {
+    return this.api.get(`/memory/reasoning/reviews/${encodeURIComponent(reviewId)}`);
   }
 
   /**

@@ -1,3 +1,8 @@
+## Unreleased - Read one review by id (REVIEW-SINGLE-READ-1, 2026-12-22)
+
+- feat: `ReasoningAPI.getReview(reviewId)` reads `GET /memory/reasoning/reviews/{review_id}`: the row `listReviews` shows, or a 404.
+- types: `types/gen/api/ReasoningAPI.d.ts` regenerated with `node scripts/build-types.mjs`.
+- test: `tests/unit/api/NewDomainAPIs.test.js`.
 ## Unreleased - Choose what an export writes and what an import takes (EXPORT-IMPORT-FILTERS-1)
 
 - feat: `exportOkf({ filters })` and `importOkf(archive, { filters })` take the same filter object: `kinds`, `from_date`, `to_date`, `date_field`, `tags`, `sources`, `note_ids`, `withheld_fields` and `leave_out`. Without it nothing changes: the export is the full copy and the import takes the whole file.
