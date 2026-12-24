@@ -120,6 +120,8 @@ export interface MemoryDeleteResult {
   erasure_pending?: string[];
   /** The service kept a cleanup record; the next delete in the workspace finishes it. Do not retry the item. */
   cleanup_queued?: boolean;
+  /** Only when a decision went and the note it was made from stays: why. `still_used` never says by which decision. */
+  source_note_kept?: 'other_author' | 'still_used' | 'no_right' | 'not_checked';
   garbage_collection?: any;
   [key: string]: any;
 }

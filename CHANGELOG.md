@@ -4,6 +4,20 @@
 - Needs a service that carries BUG-SERVICE-IMPORT-BRINGS-BACK-DELETED-1. An older one ignores the option and brings deleted notes back.
 - test: `tests/unit/api/OkfPortability.test.js`, `tests/types/consumer.ts`.
 
+## Unreleased - A save receipt that says failed or deleted is read (BUG-SDK-RECEIPT-REFUSES-END-STATES-1)
+
+- fix: a hosted background save that ends `processing_stage` `failed` or `deleted` (receipt contract 1.2) resolves to a `SaveReceipt` from `create()`, `ingest()`, `getStatus()` and `awaitReceipt()`. Before, they rejected with `UnsupportedReceiptError` `unsupported_state`. `failed` has `outcome` `failed` and `error.code` `extraction_failed`; it is not a completed save.
+- A receipt that breaks the contract's conditions for these states or for a queued save, or carries a 1.2 value on 1.1 (including a queued 1.1 receipt with a `reason`), rejects with `unsupported_state`; `field` names what broke.
+- test: `tests/unit/api/SaveReceipt.test.js`, `tests/unit/api/receiptBackgroundFixtures.json`.
+
+## Unreleased - The delete answer can say why a decision's note stays (BUG-DASH-DECISION-ROWS-DOUBLED-1)
+
+- feat(types): `MemoryDeleteResult` has the optional field `source_note_kept`: `other_author`, `still_used`, `no_right` or `not_checked`. The service sends it only when a decision was deleted and the note it was made from stays. `memories.delete()` itself is unchanged.
+## Unreleased - Read one review by id (REVIEW-SINGLE-READ-1, 2026-12-22)
+
+- feat: `ReasoningAPI.getReview(reviewId)` reads `GET /memory/reasoning/reviews/{review_id}`: the row `listReviews` shows, or a 404.
+- types: `types/gen/api/ReasoningAPI.d.ts` regenerated with `node scripts/build-types.mjs`.
+- test: `tests/unit/api/NewDomainAPIs.test.js`.
 ## Unreleased - Choose what an export writes and what an import takes (EXPORT-IMPORT-FILTERS-1)
 
 - feat: `exportOkf({ filters })` and `importOkf(archive, { filters })` take the same filter object: `kinds`, `from_date`, `to_date`, `date_field`, `tags`, `sources`, `note_ids`, `withheld_fields` and `leave_out`. Without it nothing changes: the export is the full copy and the import takes the whole file.

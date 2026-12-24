@@ -35,7 +35,7 @@ const ALLOWED = {
   'src/api/DecisionAPI.js scrubbed-service-text': 2,
   'src/api/DecisionAPI.js sdk-made-or-caller-reason': 1,
   'src/api/LockAPI.js sdk-made-or-caller-reason': 3,
-  'src/api/MemoryAPI.js sdk-made-or-caller-reason': 1,
+  'src/api/MemoryAPI.js sdk-made-or-caller-reason': 2, // _save, saveCheckpoint (an error this.api built)
   'src/api/PipelineAPI.js scrubbed-service-text': 1,
   'src/api/PipelineAPI.js sdk-error-field': 2,
   'src/api/PipelineAPI.js sdk-made-or-caller-reason': 1,
@@ -45,6 +45,7 @@ const ALLOWED = {
   'src/api/VectorAPI.js sdk-made-or-caller-reason': 2,
   'src/api/awaitReceipt.js sdk-made-or-caller-reason': 2,
   'src/api/submit.js sdk-made-or-caller-reason': 4,
+  'src/api/receipt.js classify-only': 1, // typeof only: a failed receipt must carry an error message
   'src/auth/AuthCore.js sdk-made-only': 2, // the fixed `detail` of a refresh stopped for an account change
   'src/auth/AuthCore.js throw-discarded': 5, // the 5th: bootstrapSession asks who the cookies name after an account change
   'src/auth/RefreshManager.js sdk-made-only': 2,

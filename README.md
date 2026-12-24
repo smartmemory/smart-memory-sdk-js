@@ -220,6 +220,9 @@ Default `client.memories.search(query)` returns the flat list — no breaking ch
 // 2.0 saves resolve to a receipt (run_id, status_url, revision), not the stored item.
 const receipt = await client.memories.create({ content: 'text', memoryType: 'semantic' });
 const done = await client.memories.awaitReceipt(receipt, { timeoutMs: 30000 }); // done.client_timed_out === true if still pending
+// A terminal receipt is not by itself a completed save: check done.outcome. A background save can end with
+// processing_stage 'failed' (outcome 'failed', error.code 'extraction_failed': the note stays stored, the model reader
+// failed) or 'deleted' (outcome 'no_op': the note was deleted before the reader wrote).
 client.memories.get(id);
 // Edit. The answer is the service body, or a held answer when the workspace reviews note edits (the note is unchanged).
 const result = await client.memories.update(id, { content: 'updated' });
