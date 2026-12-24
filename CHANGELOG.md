@@ -1,3 +1,8 @@
+## Unreleased - A review answer can say which recorded answer it was given on (BUG-REVIEW-SETTLE-NO-EXPECTED-ANSWER-1, 2026-12-24)
+
+- feat: `reasoning.settleReview(reviewId, { action, reason, expectedAnswerTag })` sends the `answer_tag` of the row that was read as `expected_answer_tag`. When the recorded answer changed since, the service answers 409 and records nothing. Without it nothing changes.
+- Needs a service that carries this change. An older one refuses the field with 422, and its rows have no `answer_tag`.
+
 ## Unreleased - A save receipt that says failed or deleted is read (BUG-SDK-RECEIPT-REFUSES-END-STATES-1)
 
 - fix: a hosted background save that ends `processing_stage` `failed` or `deleted` (receipt contract 1.2) resolves to a `SaveReceipt` from `create()`, `ingest()`, `getStatus()` and `awaitReceipt()`. Before, they rejected with `UnsupportedReceiptError` `unsupported_state`. `failed` has `outcome` `failed` and `error.code` `extraction_failed`; it is not a completed save.
