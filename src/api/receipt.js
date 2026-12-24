@@ -109,7 +109,7 @@ function brokenField(raw, minor) {
   const off = Object.keys(end).find((field) => raw[field] !== end[field]);
   if (off) return off;
   if (raw.processing_stage !== 'failed') return null;
-  return typeof raw.error?.code === 'string' && typeof raw.error?.message === 'string' ? null : 'error';
+  return typeof raw.error?.code === 'string' && typeof raw.error?.message === 'string' ? null : 'error'; // diag-door: classify-only
 }
 
 let legacyWarned = false;
