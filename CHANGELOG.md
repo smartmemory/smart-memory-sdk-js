@@ -2,6 +2,11 @@
 
 - feat: `reasoning.settleReview(reviewId, { action, reason, expectedAnswerTag })` sends the `answer_tag` of the row that was read as `expected_answer_tag`. When the recorded answer changed since, the service answers 409 and your answer is not recorded. Without it nothing changes.
 - Needs a service that carries this change. An older one refuses the field with 422, and its rows have no `answer_tag`.
+## Unreleased - An import leaves out notes deleted in the workspace (BUG-SERVICE-IMPORT-BRINGS-BACK-DELETED-1)
+
+- feat: `importOkf(archive, { restoreDeleted: true })` brings back notes that were deleted in the workspace after the backup was made. Without it they stay out, and `deleted_here` in the answer says so (`left_out`, `others_left_out`).
+- Needs a service that carries BUG-SERVICE-IMPORT-BRINGS-BACK-DELETED-1. An older one ignores the option and brings deleted notes back.
+- test: `tests/unit/api/OkfPortability.test.js`, `tests/types/consumer.ts`.
 
 ## Unreleased - A save receipt that says failed or deleted is read (BUG-SDK-RECEIPT-REFUSES-END-STATES-1)
 
