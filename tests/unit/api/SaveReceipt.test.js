@@ -10,6 +10,7 @@ import { SaveReceipt, decodeReceipt } from '../../../src/api/receipt.js';
 import { awaitReceipt } from '../../../src/api/awaitReceipt.js';
 import { GENERATED_KEY_RE, newIdempotencyKey, resolveIdempotencyKey, submitWithRetry } from '../../../src/api/submit.js';
 import { KEY_RE, RECEIPT, STAGE_DONE, STAGE_PENDING, TERMINAL } from './receiptFixtures.js';
+import BACKGROUND from './receiptBackgroundFixtures.json';
 
 const net = () => new APIError('offline', 0, 'network_error');
 const http = (status, detail = null, extra = {}) => Object.assign(new APIError(`HTTP ${status}`, status, detail), extra);
@@ -502,5 +503,53 @@ describe('probe 6: G129 and stage chains', () => {
     const { api, pipeline } = pipelineWith(async () => ({ ...STAGE_PENDING, schema_version: '2.1' }));
     await expect(pipeline.runLinking({ items: [], idempotencyKey: 'stage:1' })).rejects.toMatchObject({ name: 'StageChainError', code: 'unsupported_receipt_version', decoder_code: 'unsupported_version', run_id: 'run_stage_1' });
     expect(api.post.mock.calls[0][1]).toEqual({ items: [], idempotency_key: 'stage:1' });
+  });
+});
+
+describe('1.2 background-save receipts (BUG-SDK-RECEIPT-REFUSES-END-STATES-1)', () => {
+  const { examples: BG, negatives: NOT } = BACKGROUND;
+  const changed = (name, change) => ({ ...BG[name], ...change });
+
+  it.each(Object.entries(BG))('reads the contract example %s', (_name, wire) => {
+    expect(decodeReceipt(wire).toJSON()).toEqual(wire);
+  });
+
+  it('a failed reader never reads as saved', () => {
+    const receipt = decodeReceipt(BG.failed);
+    expect(receipt.status).toBe('failed');
+    expect(String(receipt)).toBe('mem_123 (failed)');
+    expect(receipt.error.code).toBe('extraction_failed');
+  });
+
+  it.each(['failed', 'deleted'])('awaitReceipt resolves with the %s receipt', async (name) => {
+    const { memory } = memoryWith(async () => ({}), { get: vi.fn(async () => ({ ...BG[name] })) });
+    const done = await memory.awaitReceipt(decodeReceipt(BG.pending_stored));
+    expect([done.terminal, done.outcome]).toEqual([true, BG[name].outcome]);
+  });
+
+  it.each([
+    ['a terminal pending stored receipt', NOT.terminal_pending_stored, 'terminal'],
+    ['failed with no error', NOT.failed_without_error, 'error'],
+    ['deleted at 1.1', NOT.deleted_at_1_1, 'processing_stage'],
+    ['failed at 1.1', changed('failed', { schema_version: '1.1' }), 'processing_stage'],
+    ['an unknown stage', changed('failed', { processing_stage: 'future_stage' }), 'processing_stage'],
+    ['failed, not terminal', changed('failed', { terminal: false }), 'terminal'],
+    ['failed, running', changed('failed', { execution_state: 'running' }), 'execution_state'],
+    ['failed, outcome completed', changed('failed', { outcome: 'completed' }), 'outcome'],
+    ['failed, result available', changed('failed', { result_availability: 'available' }), 'result_availability'],
+    ['failed, error with no message', changed('failed', { error: { code: 'extraction_failed' } }), 'error'],
+    ['deleted, not terminal', changed('deleted', { terminal: false }), 'terminal'],
+    ['deleted, failed', changed('deleted', { execution_state: 'failed' }), 'execution_state'],
+    ['deleted, outcome completed', changed('deleted', { outcome: 'completed' }), 'outcome'],
+    ['deleted, result pending', changed('deleted', { result_availability: 'pending' }), 'result_availability'],
+    ['retry_backoff queued at 1.1', changed('retrying', { schema_version: '1.1' }), 'reason'],
+    ['queued with another reason', changed('retrying', { reason: 'allowance' }), 'reason'],
+    ['queued with an outcome', changed('retrying', { outcome: 'completed' }), 'outcome'],
+    ['extraction_failed at 1.1', changed('extracted', { schema_version: '1.1', error: { code: 'extraction_failed', message: 'm' } }), 'error.code'],
+  ])('refuses %s and keeps the handle', (_name, wire, field) => {
+    let caught;
+    try { decodeReceipt(wire); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(UnsupportedReceiptError);
+    expect([caught.code, caught.field, caught.run_id]).toEqual(['unsupported_state', field, 'run_bg_1']);
   });
 });
