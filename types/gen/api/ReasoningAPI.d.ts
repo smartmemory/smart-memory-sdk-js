@@ -12,6 +12,7 @@
  *   POST /memory/reasoning/proof
  *   POST /memory/reasoning/fuzzy-confidence
  *   GET  /memory/reasoning/reviews
+ *   GET  /memory/reasoning/reviews/{review_id}
  *   POST /memory/reasoning/reviews/{review_id}/settle
  */
 export class ReasoningAPI {
@@ -110,6 +111,14 @@ export class ReasoningAPI {
         offset: number;
     }>;
     /**
+     * Read one conflict review by id: the same row `listReviews` shows, open or resolved.
+     * Rejects with a 404 when the id is missing, hidden from the caller or another workspace's (the service does not say
+     * which).
+     * @param {string} reviewId
+     * @returns {Promise<Object>} a ConflictReview
+     */
+    getReview(reviewId: string): Promise<Object>;
+    /**
      * Settle one review. The server records the authenticated caller as the actor; the body never names one
      * (a body `actor` is a 422). An identical retry returns the stored receipt; a different decision is a 409.
      * Errors: 404 unknown or another workspace's review, 403 refused, 409 conflict or stale, 422 bad body.
@@ -120,9 +129,13 @@ export class ReasoningAPI {
      * @param {Object} params
      * @param {'keep_a'|'keep_b'|'keep_both'} params.action
      * @param {string} params.reason non-blank, up to 2000 characters
+     * @param {string} [params.expectedAnswerTag] the `answer_tag` of the row that was read. When somebody recorded another
+     *   answer since, the settle is a 409 and your answer is not recorded: read the review again. Left out, nothing is
+     *   compared.
      */
     settleReview(reviewId: string, options: {
         action: "keep_a" | "keep_b" | "keep_both";
         reason: string;
+        expectedAnswerTag?: string | undefined;
     }): Promise<any>;
 }

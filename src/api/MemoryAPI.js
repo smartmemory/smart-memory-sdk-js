@@ -334,7 +334,8 @@ export class MemoryAPI {
    * `garbage_collection`, and the erasure fields `erasure_incomplete` (boolean), `erasure_pending`
    * (names from `learned_names`, `ontology_ids`, `content`) and `cleanup_queued` (boolean: the
    * service kept a cleanup record and the next delete in the workspace finishes it; the item is
-   * already gone, so do not retry it). The answer never contains note text. A 503 means the item
+   * already gone, so do not retry it). When a decision went and the note it was made from stays, `source_note_kept`
+   * says why: `other_author`, `still_used`, `no_right` or `not_checked`. The answer never contains note text. A 503 means the item
    * was kept: retry the same id.
    *
    * Typed `any`, as before 2.0.28, so existing code keeps compiling. For checked fields name the result yourself:

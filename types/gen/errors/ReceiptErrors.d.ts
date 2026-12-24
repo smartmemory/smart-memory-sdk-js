@@ -8,7 +8,8 @@
 /**
  * A receipt this reader cannot interpret. `code` is `unsupported_version` (unknown major, or no
  * `schema_version`), `unsupported_subject` (unknown `subject.kind`) or `unsupported_state` (unknown
- * `processing_stage`, `execution_state`, `outcome`, `reason` or `result_availability`). Never a
+ * `processing_stage`, `execution_state`, `outcome`, `reason` or `result_availability`, or a value or
+ * combination the receipt's `schema_version` does not allow). Never a
  * success: an unknown value cannot imply completion. `value` is the opaque value, `raw` the
  * undecoded body.
  */

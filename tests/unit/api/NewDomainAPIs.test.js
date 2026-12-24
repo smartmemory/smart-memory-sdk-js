@@ -716,6 +716,17 @@ describe('ReasoningAPI', () => {
     expect(api.get).toHaveBeenLastCalledWith('/memory/reasoning/reviews?status=resolved&limit=10&offset=20');
   });
 
+  it('reads one review by id, URL-encoded, and passes a 404 through (REVIEW-SINGLE-READ-1)', async () => {
+    const api = mockBaseAPI();
+    const reasoning = new ReasoningAPI(api);
+    await reasoning.getReview('conflict_a');
+    expect(api.get).toHaveBeenCalledWith('/memory/reasoning/reviews/conflict_a');
+    await reasoning.getReview('../workspaces/x');
+    expect(api.get).toHaveBeenLastCalledWith('/memory/reasoning/reviews/..%2Fworkspaces%2Fx');
+    api.get.mockRejectedValueOnce(Object.assign(new Error('missing'), { status: 404 }));
+    await expect(reasoning.getReview('conflict_b')).rejects.toMatchObject({ status: 404 });
+  });
+
   it('settles a review with action and reason only, the id URL-encoded', async () => {
     const api = mockBaseAPI();
     const reasoning = new ReasoningAPI(api);
@@ -723,6 +734,17 @@ describe('ReasoningAPI', () => {
     expect(api.post).toHaveBeenCalledWith('/memory/reasoning/reviews/..%2Fworkspaces%2Fx/settle', {
       action: 'keep_b',
       reason: 'Checked the sheet'
+    });
+  });
+
+  it.each(['unanswered', '0'.repeat(32), ''])('settles with the answer tag it is given (%j)', async expectedAnswerTag => {
+    const api = mockBaseAPI();
+    const reasoning = new ReasoningAPI(api);
+    await reasoning.settleReview('conflict_a', { action: 'keep_a', reason: 'r', expectedAnswerTag });
+    expect(api.post).toHaveBeenCalledWith('/memory/reasoning/reviews/conflict_a/settle', {
+      action: 'keep_a',
+      reason: 'r',
+      expected_answer_tag: expectedAnswerTag
     });
   });
 
