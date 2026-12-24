@@ -737,6 +737,17 @@ describe('ReasoningAPI', () => {
     });
   });
 
+  it.each(['unanswered', '0'.repeat(32), ''])('settles with the answer tag it is given (%j)', async expectedAnswerTag => {
+    const api = mockBaseAPI();
+    const reasoning = new ReasoningAPI(api);
+    await reasoning.settleReview('conflict_a', { action: 'keep_a', reason: 'r', expectedAnswerTag });
+    expect(api.post).toHaveBeenCalledWith('/memory/reasoning/reviews/conflict_a/settle', {
+      action: 'keep_a',
+      reason: 'r',
+      expected_answer_tag: expectedAnswerTag
+    });
+  });
+
   it.each([404, 403, 409, 422, 500])('passes a %i from settle through', async status => {
     const api = mockBaseAPI();
     api.post.mockRejectedValueOnce(Object.assign(new Error('refused'), { status }));

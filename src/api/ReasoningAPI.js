@@ -161,8 +161,13 @@ export class ReasoningAPI {
    * @param {Object} params
    * @param {'keep_a'|'keep_b'|'keep_both'} params.action
    * @param {string} params.reason non-blank, up to 2000 characters
+   * @param {string} [params.expectedAnswerTag] the `answer_tag` of the row that was read. When somebody recorded another
+   *   answer since, the settle is a 409 and your answer is not recorded: read the review again. Left out, nothing is
+   *   compared.
    */
-  async settleReview(reviewId, { action, reason }) {
-    return this.api.post(`/memory/reasoning/reviews/${encodeURIComponent(reviewId)}/settle`, { action, reason });
+  async settleReview(reviewId, { action, reason, expectedAnswerTag }) {
+    const body = { action, reason };
+    if (expectedAnswerTag !== undefined && expectedAnswerTag !== null) body.expected_answer_tag = expectedAnswerTag;
+    return this.api.post(`/memory/reasoning/reviews/${encodeURIComponent(reviewId)}/settle`, body);
   }
 }
