@@ -1,3 +1,10 @@
+## Unreleased - What changed in the rules between two dates (DECISION-COMPARE-DATES-1, 2026-12-24)
+
+- feat: `decisions.compareDates({ from, to, site })` reads `GET /memory/decisions/compare`: the rules added, replaced, retracted, restored or ended between two dates, with the old and new text, when each took effect and who recorded it, plus `counts` (with `unchanged`) and `undated`. A bare day is the end of that day, UTC. Refusals keep their `code` (`invalid_date`, `reversed_dates`, `invalid_site`).
+- fix: `compare` is a reserved segment under `/memory/decisions/`, so an id spelled that way is refused before a request.
+- Needs a service that carries DECISION-COMPARE-DATES-1.
+- test: `tests/unit/api/CompareDates.test.js` (recorded responses).
+
 ## Unreleased - A review answer can say which recorded answer it was given on (BUG-REVIEW-SETTLE-NO-EXPECTED-ANSWER-1, 2026-12-24)
 
 - feat: `reasoning.settleReview(reviewId, { action, reason, expectedAnswerTag })` sends the `answer_tag` of the row that was read as `expected_answer_tag`. When the recorded answer changed since, the service answers 409 and your answer is not recorded. Without it nothing changes.

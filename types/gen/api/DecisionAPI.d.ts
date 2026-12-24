@@ -546,6 +546,57 @@ export class DecisionAPI {
         }>;
     }>;
     /**
+     * What changed in the rules between two dates (DECISION-COMPARE-DATES-1).
+     * @param {{from: string|Date, to: string|Date, site?: string}} range a bare `YYYY-MM-DD` is the end of that day, UTC.
+     *   `from` must be on or before `to`: the two are never swapped. `site` narrows to one site (default: the whole
+     *   workspace). A Date is sent as UTC.
+     * @returns {Promise<{from: string, to: string, site: string|null, changes: Array<{
+     *   kind: 'added'|'replaced'|'retracted'|'restored'|'ended', site: string|null, took_effect: string|null,
+     *   recorded_by: string|null, reason: string|null,
+     *   before: {decision_id: string, content: string|null, in_force_from: string|null}|null,
+     *   after: {decision_id: string, content: string|null, in_force_from: string|null}|null}>,
+     *   counts: {added: number, replaced: number, retracted: number, restored: number, ended: number, unchanged: number},
+     *   undated: number}>}
+     *   Changes are oldest first. `undated` counts 1.x rules with no date, which are never placed on a guessed date. A
+     *   rule the caller cannot read is never listed or counted.
+     * @throws {APIError} 400 `invalid_date`, `reversed_dates` or `invalid_site`, 503 `decision_scan_cap` past the scan cap.
+     */
+    compareDates(options?: {
+        from: string | Date;
+        to: string | Date;
+        site?: string;
+    }): Promise<{
+        from: string;
+        to: string;
+        site: string | null;
+        changes: Array<{
+            kind: "added" | "replaced" | "retracted" | "restored" | "ended";
+            site: string | null;
+            took_effect: string | null;
+            recorded_by: string | null;
+            reason: string | null;
+            before: {
+                decision_id: string;
+                content: string | null;
+                in_force_from: string | null;
+            } | null;
+            after: {
+                decision_id: string;
+                content: string | null;
+                in_force_from: string | null;
+            } | null;
+        }>;
+        counts: {
+            added: number;
+            replaced: number;
+            retracted: number;
+            restored: number;
+            ended: number;
+            unchanged: number;
+        };
+        undated: number;
+    }>;
+    /**
      * Rules the note reader replaced or retracted by itself, with no person approving (STUDIO-DECISION-VIEW-1).
      * Undo is `restore(oldDecisionId, reason)`.
      * @param {{since?: string|Date, status?: 'unchecked'|'checked'|'undone'|'all', limit?: number, offset?: number}} [options]

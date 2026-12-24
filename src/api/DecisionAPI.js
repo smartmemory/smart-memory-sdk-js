@@ -17,6 +17,7 @@
  *   GET  /memory/decisions/{decision_id}/history      (STUDIO-DECISION-VIEW-1)
  *   GET  /memory/decisions/{decision_id}/sites        (STUDIO-DECISION-VIEW-1)
  *   GET  /memory/decisions/site-rules                 (SITE-RULES-ON-DATE-1)
+ *   GET  /memory/decisions/compare                    (DECISION-COMPARE-DATES-1)
  *   GET  /memory/decisions/auto-changes               (STUDIO-DECISION-VIEW-1)
  *   GET  /memory/decisions/digest                     (DECISION-WEEKLY-DIGEST-1)
  *   GET  /memory/decisions/{decision_id}/causal-chain
@@ -630,6 +631,26 @@ export class DecisionAPI {
   async getSiteRules(scope, { at, asOf } = {}) {
     const query = queryString({ scope: JSON.stringify(scope), at, as_of: asOf });
     return readView(this.api, `/memory/decisions/site-rules${query}`);
+  }
+
+  /**
+   * What changed in the rules between two dates (DECISION-COMPARE-DATES-1).
+   * @param {{from: string|Date, to: string|Date, site?: string}} range a bare `YYYY-MM-DD` is the end of that day, UTC.
+   *   `from` must be on or before `to`: the two are never swapped. `site` narrows to one site (default: the whole
+   *   workspace). A Date is sent as UTC.
+   * @returns {Promise<{from: string, to: string, site: string|null, changes: Array<{
+   *   kind: 'added'|'replaced'|'retracted'|'restored'|'ended', site: string|null, took_effect: string|null,
+   *   recorded_by: string|null, reason: string|null,
+   *   before: {decision_id: string, content: string|null, in_force_from: string|null}|null,
+   *   after: {decision_id: string, content: string|null, in_force_from: string|null}|null}>,
+   *   counts: {added: number, replaced: number, retracted: number, restored: number, ended: number, unchanged: number},
+   *   undated: number}>}
+   *   Changes are oldest first. `undated` counts 1.x rules with no date, which are never placed on a guessed date. A
+   *   rule the caller cannot read is never listed or counted.
+   * @throws {APIError} 400 `invalid_date`, `reversed_dates` or `invalid_site`, 503 `decision_scan_cap` past the scan cap.
+   */
+  async compareDates({ from, to, site } = {}) {
+    return readView(this.api, `/memory/decisions/compare${queryString({ from, to, site })}`);
   }
 
   /**
