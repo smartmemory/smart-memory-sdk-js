@@ -6,6 +6,10 @@
  * (`receipt.run_id`, `receipt.status_url`, `receipt.revision`, ...). `receipt.item_id` delegates to
  * `subject.item_id`, and `String(receipt)` is `'<subject id> (<status>)'`, e.g. `mem_123 (stored)`.
  * It never implies completion unless the receipt is terminal.
+ *
+ * From 1.2 a background save can end `processing_stage` `failed` (the note is stored but the model reader
+ * failed: `outcome` `failed`, `error.code` `extraction_failed`) or `deleted` (`outcome` `no_op`). Check
+ * `outcome`: a terminal receipt is not by itself a completed save.
  */
 import { UnsupportedReceiptError, AdmissionConflictError } from '../errors/ReceiptErrors.js';
 import * as diag from '../diagnostics.js';
@@ -19,12 +23,21 @@ const SUBJECT_KINDS = new Set([
 
 // Contract enums, null allowed where the contract allows it. An unknown value is unsupported_state.
 const STATE_ENUMS = {
-  processing_stage: new Set(['received', 'stored', 'extracted', null]),
+  processing_stage: new Set(['received', 'stored', 'extracted', 'failed', 'deleted', null]),
   execution_state: new Set(['queued', 'waiting', 'running', 'paused', 'completed', 'failed', 'dead', null]),
   outcome: new Set(['completed', 'skipped', 'no_op', 'partial', 'failed', 'dead', null]),
   reason: new Set(['allowance', 'authority', 'key_needed', 'dependency', 'retry_backoff', null]),
   result_availability: new Set(['pending', 'available', 'expired', 'none']),
 };
+
+/** First minor whose background saves can end `failed` or `deleted` (contract amendment 1.2). */
+const BACKGROUND_MINOR = 2;
+
+// End stage -> the fields the contract fixes for it. Both are terminal; `failed` is never a completed save.
+const END_STAGES = new Map([
+  ['failed', { terminal: true, execution_state: 'failed', outcome: 'failed', result_availability: 'none' }],
+  ['deleted', { terminal: true, execution_state: 'completed', outcome: 'no_op', result_availability: 'none' }],
+]);
 
 const ID_ACCESSORS = ['item_id', 'document_id', 'generation_id', 'occurrence_id'];
 
@@ -74,6 +87,29 @@ function refuse(message, code, raw, extra = {}) {
   const handle = diag.scrubValue(handleOf(raw));
   diag.warn(`[receipt] ${code}: ${safe} (run_id=${handle.run_id}); the receipt was not decoded and is not treated as success`);
   return new UnsupportedReceiptError(safe, code, { ...handle, ...diag.scrubValue(extra), raw: diag.scrubValue(raw) });
+}
+
+/**
+ * The field on which a receipt of known values breaks the contract's version and state conditions, else null.
+ * Before 1.2 there is no end stage and no `extraction_failed`, and a queued save carries no reason. From 1.2 a
+ * queued save stays pending and may say `retry_backoff`, and `failed` / `deleted` have fixed fields.
+ */
+function brokenField(raw, minor) {
+  const background = minor >= BACKGROUND_MINOR;
+  const end = END_STAGES.get(raw.processing_stage);
+  if (!background && end) return 'processing_stage';
+  if (!background && raw.error?.code === 'extraction_failed') return 'error.code';
+  if (raw.execution_state === 'queued') {
+    const reason = raw.reason ?? null;
+    if (reason !== null && !(background && reason === 'retry_backoff')) return 'reason';
+    if (background && raw.terminal !== false) return 'terminal';
+    if (background && (raw.outcome ?? null) !== null) return 'outcome';
+  }
+  if (!end) return null;
+  const off = Object.keys(end).find((field) => raw[field] !== end[field]);
+  if (off) return off;
+  if (raw.processing_stage !== 'failed') return null;
+  return typeof raw.error?.code === 'string' && typeof raw.error?.message === 'string' ? null : 'error';
 }
 
 let legacyWarned = false;
@@ -176,6 +212,11 @@ export function decodeReceipt(raw, { legacyBridge = false } = {}) {
     if (!allowed.has(value)) {
       throw refuse(`unknown receipt ${field} ${JSON.stringify(value)}`, 'unsupported_state', raw, { field, value });
     }
+  }
+  const broken = brokenField(raw, Number(match[2]));
+  if (broken) {
+    const value = (broken === 'error.code' ? raw.error.code : raw[broken]) ?? null;
+    throw refuse(`receipt ${raw.schema_version} does not allow this ${broken}`, 'unsupported_state', raw, { field: broken, value });
   }
   return new SaveReceipt(raw);
 }

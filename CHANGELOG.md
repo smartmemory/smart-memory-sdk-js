@@ -1,3 +1,9 @@
+## Unreleased - A save receipt that says failed or deleted is read (BUG-SDK-RECEIPT-REFUSES-END-STATES-1)
+
+- fix: a hosted background save that ends `processing_stage` `failed` or `deleted` (receipt contract 1.2) resolves to a `SaveReceipt` from `create()`, `ingest()`, `getStatus()` and `awaitReceipt()`. Before, they rejected with `UnsupportedReceiptError` `unsupported_state`. `failed` has `outcome` `failed` and `error.code` `extraction_failed`; it is not a completed save.
+- A receipt that breaks the contract's conditions for these states or for a queued save, or carries a 1.2 value on 1.1 (including a queued 1.1 receipt with a `reason`), rejects with `unsupported_state`; `field` names what broke.
+- test: `tests/unit/api/SaveReceipt.test.js`, `tests/unit/api/receiptBackgroundFixtures.json`.
+
 ## Unreleased - The delete answer can say why a decision's note stays (BUG-DASH-DECISION-ROWS-DOUBLED-1)
 
 - feat(types): `MemoryDeleteResult` has the optional field `source_note_kept`: `other_author`, `still_used`, `no_right` or `not_checked`. The service sends it only when a decision was deleted and the note it was made from stays. `memories.delete()` itself is unchanged.
