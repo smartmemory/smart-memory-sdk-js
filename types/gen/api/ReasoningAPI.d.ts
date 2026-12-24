@@ -130,7 +130,8 @@ export class ReasoningAPI {
      * @param {'keep_a'|'keep_b'|'keep_both'} params.action
      * @param {string} params.reason non-blank, up to 2000 characters
      * @param {string} [params.expectedAnswerTag] the `answer_tag` of the row that was read. When somebody recorded another
-     *   answer since, the settle is a 409 and nothing is recorded: read the review again. Left out, nothing is compared.
+     *   answer since, the settle is a 409 and your answer is not recorded: read the review again. Left out, nothing is
+     *   compared.
      */
     settleReview(reviewId: string, options: {
         action: "keep_a" | "keep_b" | "keep_both";
