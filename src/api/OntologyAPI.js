@@ -35,7 +35,7 @@ function reviewError(error, write) {
   if (error.status === 401) error.code = 'not_signed_in'; // BaseAPI does not keep the body of a 401
   if (write && mayBeSaved(error, error.code)) {
     error.code = 'outcome_unknown';
-    error.message = NOT_CONFIRMED;
+    error.message = NOT_CONFIRMED; // diag-door: sdk-error-field
   }
   return error;
 }
@@ -45,7 +45,7 @@ async function reviewRead(api, url) {
   try {
     return await api.get(url);
   } catch (error) {
-    throw reviewError(error, false);
+    throw reviewError(error, false); // diag-door: sdk-made-or-caller-reason
   }
 }
 
@@ -54,7 +54,7 @@ async function reviewWrite(api, method, url, ...body) {
   try {
     return await api[method](url, ...body);
   } catch (error) {
-    throw reviewError(error, true);
+    throw reviewError(error, true); // diag-door: sdk-made-or-caller-reason
   }
 }
 
