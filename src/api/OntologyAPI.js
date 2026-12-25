@@ -1,3 +1,63 @@
+import { APIError } from '../errors/APIError.js';
+
+/** @typedef {import('../../types/wire.js').OntologyDecision} OntologyDecision */
+/** @typedef {import('../../types/wire.js').OntologyNote} OntologyNote */
+/** @typedef {import('../../types/wire.js').OntologyPagePattern} OntologyPagePattern */
+/** @typedef {import('../../types/wire.js').OntologyTier} OntologyTier */
+
+const NOT_CONFIRMED = 'We could not confirm whether this was saved. Reload to see the current state.';
+// The contract's own 5xx codes. A 5xx with any other code, or none, came from a server in between or an older service.
+const SERVER_CODES = ['could_not_save', 'outcome_unknown', 'could_not_read', 'could_not_check', 'unsupported'];
+
+/** A type or pattern name as ONE path segment. A URL drops `.` and `..`, encoded or not, so they are refused. */
+function segment(name) {
+  if (typeof name !== 'string' || name === '' || name === '.' || name === '..') {
+    throw new TypeError(`Invalid name ${JSON.stringify(name)}: it cannot be sent in a path`);
+  }
+  return encodeURIComponent(name);
+}
+
+/** True when a failed write may have been saved: no answer, an unreadable success, or an answer not from the service. */
+function mayBeSaved({ status, detail }, code) {
+  if (status === 0 || status === 408 || detail === 'invalid_response') return true;
+  return status >= 500 && !SERVER_CODES.includes(code);
+}
+
+/**
+ * Put the contract's `code` and `decision` on an `APIError` (both null when there is none). A write that may have been
+ * saved gets the code `outcome_unknown`. Anything else (an abort) is returned as it is.
+ */
+function reviewError(error, write) {
+  if (!(error instanceof APIError)) return error;
+  const body = error.detail && typeof error.detail === 'object' ? error.detail : {};
+  error.code = typeof body.code === 'string' ? body.code : null;
+  error.decision = body.decision ?? null;
+  if (error.status === 401) error.code = 'not_signed_in'; // BaseAPI does not keep the body of a 401
+  if (write && mayBeSaved(error, error.code)) {
+    error.code = 'outcome_unknown';
+    error.message = NOT_CONFIRMED; // diag-door: sdk-error-field
+  }
+  return error;
+}
+
+/** Read a Types & patterns route. */
+async function reviewRead(api, url) {
+  try {
+    return await api.get(url);
+  } catch (error) {
+    throw reviewError(error, false); // diag-door: sdk-made-or-caller-reason
+  }
+}
+
+/** Write to a Types & patterns route: one attempt, never repeated here. `body` is left out for a DELETE. */
+async function reviewWrite(api, method, url, ...body) {
+  try {
+    return await api[method](url, ...body);
+  } catch (error) {
+    throw reviewError(error, true); // diag-door: sdk-made-or-caller-reason
+  }
+}
+
 /**
  * Ontology API - Registry management, inference, enrichment, grounding, templates, patterns.
  *
@@ -21,7 +81,10 @@
  *   POST /memory/ontology/templates
  *   DELETE /memory/ontology/templates/{template_id}
  *   GET  /memory/ontology/patterns
+ *   GET  /memory/ontology/patterns/review
+ *   GET  /memory/ontology/patterns/notes
  *   POST /memory/ontology/patterns
+ *   PATCH /memory/ontology/patterns
  *   DELETE /memory/ontology/patterns/{pattern_name}
  *   GET  /memory/ontology/status
  *   POST /memory/ontology/import
@@ -60,9 +123,19 @@
  *   POST /memory/ontology/queue/{id}/edit-promote
  *   POST /memory/ontology/queue/{id}/assign
  *   POST /memory/ontology/queue/bulk
+ *   --- WEB-ONTOLOGY-REVIEW-PAGE-1 (ontology-review-contract.json) ---
+ *   POST /memory/ontology/queue/{id}/undo
+ *   GET  /memory/ontology/queue/history
+ *   GET  /memory/ontology/queue/notes
+ *   GET  /memory/ontology/reviewed
  *   --- ONTO-PACKS-INSTALL-1 (ontology_packs.py, packs_install switch) ---
  *   POST /memory/ontology/packs/install
  *   GET  /memory/ontology/packs
+ *
+ * Types & patterns methods (the review queue, its decisions and notes, and the patterns) reject with an `APIError` that
+ * carries `code` and `decision`. Their writes are sent once. When the answer was lost the code is `outcome_unknown`:
+ * the change may have been saved, so read the current state before sending it again. Only `could_not_save` says that
+ * nothing changed.
  */
 export class OntologyAPI {
   constructor(baseAPI) {
@@ -290,7 +363,7 @@ export class OntologyAPI {
    * List entity patterns with stats for the current workspace.
    */
   async listPatterns() {
-    return this.api.get('/memory/ontology/patterns');
+    return reviewRead(this.api, '/memory/ontology/patterns');
   }
 
   /**
@@ -302,7 +375,7 @@ export class OntologyAPI {
    * @param {boolean} [params.isGlobal=false]
    */
   async createPattern({ name, entityType, confidence = 0.9, isGlobal = false }) {
-    return this.api.post('/memory/ontology/patterns', {
+    return reviewWrite(this.api, 'post', '/memory/ontology/patterns', {
       name,
       entity_type: entityType,
       confidence,
@@ -316,7 +389,42 @@ export class OntologyAPI {
    * @param {string} entityType
    */
   async deletePattern(patternName, entityType) {
-    return this.api.delete(`/memory/ontology/patterns/${patternName}?entity_type=${encodeURIComponent(entityType)}`);
+    return reviewWrite(this.api, 'delete', `/memory/ontology/patterns/${segment(patternName)}?entity_type=${encodeURIComponent(entityType)}`);
+  }
+
+  /**
+   * Patterns as the Types & patterns page shows them: ordered by name, with their origin, without confidence or stats.
+   * @returns {Promise<{patterns: OntologyPagePattern[]}>}
+   */
+  async listReviewPatterns() {
+    return reviewRead(this.api, '/memory/ontology/patterns/review');
+  }
+
+  /**
+   * Change the word or the type of a pattern in one step. It becomes a pattern added by a person.
+   * @param {string} name the word now
+   * @param {string} entityType the type now
+   * @param {Object} options at least one of the two
+   * @param {string} [options.newName]
+   * @param {string} [options.newEntityType]
+   * @returns {Promise<{status: string, pattern: OntologyPagePattern}>}
+   */
+  async updateOntologyPattern(name, entityType, { newName, newEntityType }) {
+    const body = { name, entity_type: entityType };
+    if (newName !== undefined) body.new_name = newName;
+    if (newEntityType !== undefined) body.new_entity_type = newEntityType;
+    return reviewWrite(this.api, 'patch', '/memory/ontology/patterns', body);
+  }
+
+  /**
+   * The newest notes behind a pattern that the caller may read, at most 20. Always empty for a shared pattern.
+   * @param {string} name
+   * @param {string} entityType
+   * @returns {Promise<{notes: OntologyNote[], more: boolean}>}
+   */
+  async getPatternNotes(name, entityType) {
+    const qs = new URLSearchParams({ name, entity_type: entityType }).toString();
+    return reviewRead(this.api, `/memory/ontology/patterns/notes?${qs}`);
   }
 
   // === STATUS & IMPORT/EXPORT ===
@@ -419,7 +527,7 @@ export class OntologyAPI {
    * @param {string} typeName
    */
   async unhideType(registryId, typeName) {
-    return this.api.delete(`/memory/ontology/registry/${registryId}/subscribe/hidden/${typeName}`);
+    return this.api.delete(`/memory/ontology/registry/${registryId}/subscribe/hidden/${segment(typeName)}`);
   }
 
   // === ONTOLOGY UPDATE (ontology_update.py) ===
@@ -871,49 +979,49 @@ export class OntologyAPI {
     if (source !== undefined) query.source = source;
     if (cursor !== undefined) query.cursor = cursor;
     const qs = new URLSearchParams(query).toString();
-    return this.api.get(`/memory/ontology/queue${qs ? '?' + qs : ''}`);
+    return reviewRead(this.api, `/memory/ontology/queue${qs ? '?' + qs : ''}`);
   }
 
   /**
    * Approve one ontology review type.
-   * @param {string} typeId private-layer ontology type name
+   * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
    * @param {Object} [options]
    * @param {string} [options.expectedTier] optional optimistic tier precondition
    */
   async approveReviewType(typeId, { expectedTier } = {}) {
     const body = {};
     if (expectedTier !== undefined) body.expected_tier = expectedTier;
-    return this.api.post(`/memory/ontology/queue/${encodeURIComponent(typeId)}/approve`, body);
+    return reviewWrite(this.api, 'post', `/memory/ontology/queue/${segment(typeId)}/approve`, body);
   }
 
   /**
    * Reject one ontology review type.
-   * @param {string} typeId private-layer ontology type name
+   * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
    * @param {Object} [options]
    * @param {string} [options.expectedTier] optional optimistic tier precondition
    */
   async rejectReviewType(typeId, { expectedTier } = {}) {
     const body = {};
     if (expectedTier !== undefined) body.expected_tier = expectedTier;
-    return this.api.post(`/memory/ontology/queue/${encodeURIComponent(typeId)}/reject`, body);
+    return reviewWrite(this.api, 'post', `/memory/ontology/queue/${segment(typeId)}/reject`, body);
   }
 
   /**
    * Merge one ontology review type into another type.
-   * @param {string} typeId private-layer ontology type name being reviewed
-   * @param {string} intoId destination type identifier
+   * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
+   * @param {string} intoId destination type, named the same way
    * @param {Object} [options]
    * @param {string} [options.expectedTier] optional optimistic tier precondition
    */
   async mergeReviewType(typeId, intoId, { expectedTier } = {}) {
     const body = { into_id: intoId };
     if (expectedTier !== undefined) body.expected_tier = expectedTier;
-    return this.api.post(`/memory/ontology/queue/${encodeURIComponent(typeId)}/merge`, body);
+    return reviewWrite(this.api, 'post', `/memory/ontology/queue/${segment(typeId)}/merge`, body);
   }
 
   /**
    * Edit and promote one ontology review type.
-   * @param {string} typeId private-layer ontology type name being reviewed
+   * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
    * @param {Object} edits edit payload accepted by the service
    * @param {Object} [options]
    * @param {string} [options.expectedTier] optional optimistic tier precondition
@@ -921,22 +1029,22 @@ export class OntologyAPI {
   async editPromoteReviewType(typeId, edits, { expectedTier } = {}) {
     const body = { edits };
     if (expectedTier !== undefined) body.expected_tier = expectedTier;
-    return this.api.post(`/memory/ontology/queue/${encodeURIComponent(typeId)}/edit-promote`, body);
+    return reviewWrite(this.api, 'post', `/memory/ontology/queue/${segment(typeId)}/edit-promote`, body);
   }
 
   /**
    * Assign or clear the reviewer for one ontology review type.
-   * @param {string} typeId private-layer ontology type name being reviewed
+   * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
    * @param {string|null} assignee reviewer identifier, or null to clear assignment
    */
   async assignReviewer(typeId, assignee) {
-    return this.api.post(`/memory/ontology/queue/${encodeURIComponent(typeId)}/assign`, { assignee });
+    return reviewWrite(this.api, 'post', `/memory/ontology/queue/${segment(typeId)}/assign`, { assignee });
   }
 
   /**
    * Apply a curation action to many ontology review types.
    * @param {string} action approve|reject|merge|edit_promote|assign
-   * @param {string[]} ids private-layer ontology type names to process
+   * @param {string[]} ids `type_id`s, or names, web addresses or Wikidata ids
    * @param {Object} [options]
    * @param {Object} [options.params] action-specific params
    * @param {string} [options.expectedTier] optional optimistic tier precondition
@@ -944,6 +1052,49 @@ export class OntologyAPI {
   async bulkReviewAction(action, ids, { params, expectedTier } = {}) {
     const body = { action, ids, params: params === undefined ? {} : params };
     if (expectedTier !== undefined) body.expected_tier = expectedTier;
-    return this.api.post('/memory/ontology/queue/bulk', body);
+    return reviewWrite(this.api, 'post', '/memory/ontology/queue/bulk', body);
+  }
+
+  // --- WEB-ONTOLOGY-REVIEW-PAGE-1 -------------------------------------------
+
+  /**
+   * Take back one decision. The type waits for review again with the tier it had before.
+   * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
+   * @param {string} decisionId the decision the person saw
+   * @returns {Promise<{ok: boolean, decision: OntologyDecision}>}
+   */
+  async undoOntologyDecision(typeId, decisionId) {
+    return reviewWrite(this.api, 'post', `/memory/ontology/queue/${segment(typeId)}/undo`, { decision_id: decisionId });
+  }
+
+  /**
+   * Types whose latest decision by a person still holds, newest decision first.
+   * @param {Object} [options]
+   * @param {number} [options.limit=50] 1 to 100
+   * @param {string} [options.cursor] `next_cursor` of the page before
+   * @returns {Promise<{items: Array<{type_id: string, name: string, tier: OntologyTier, decision: OntologyDecision}>, next_cursor: string|null}>}
+   */
+  async listReviewedTypes({ limit = 50, cursor } = {}) {
+    const query = { limit: String(limit) };
+    if (cursor !== undefined) query.cursor = cursor;
+    return reviewRead(this.api, `/memory/ontology/reviewed?${new URLSearchParams(query).toString()}`);
+  }
+
+  /**
+   * Every decision people took on one type, undone ones included, oldest first.
+   * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
+   * @returns {Promise<{items: OntologyDecision[]}>}
+   */
+  async getOntologyDecisions(typeId) {
+    return reviewRead(this.api, `/memory/ontology/queue/history?${new URLSearchParams({ type_id: typeId }).toString()}`);
+  }
+
+  /**
+   * The newest notes behind a type that the caller may read, at most 20.
+   * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
+   * @returns {Promise<{notes: OntologyNote[], more: boolean}>} `more`: the caller can read more than these
+   */
+  async getTypeNotes(typeId) {
+    return reviewRead(this.api, `/memory/ontology/queue/notes?${new URLSearchParams({ type_id: typeId }).toString()}`);
   }
 }

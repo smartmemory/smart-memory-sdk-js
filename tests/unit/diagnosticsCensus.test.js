@@ -36,6 +36,8 @@ const ALLOWED = {
   'src/api/DecisionAPI.js sdk-made-or-caller-reason': 1,
   'src/api/LockAPI.js sdk-made-or-caller-reason': 3,
   'src/api/MemoryAPI.js sdk-made-or-caller-reason': 2, // _save, saveCheckpoint (an error this.api built)
+  'src/api/OntologyAPI.js sdk-error-field': 1, // sets a fixed sentence on an unconfirmed write, reads none
+  'src/api/OntologyAPI.js sdk-made-or-caller-reason': 2, // reviewRead, reviewWrite (an error this.api built)
   'src/api/PipelineAPI.js scrubbed-service-text': 1,
   'src/api/PipelineAPI.js sdk-error-field': 2,
   'src/api/PipelineAPI.js sdk-made-or-caller-reason': 1,
