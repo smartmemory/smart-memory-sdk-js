@@ -203,6 +203,13 @@ describe('MemoryAPI', () => {
     expect(baseAPI.patch).toHaveBeenCalledWith('/memory/id-1', { content: 'updated' });
   });
 
+  it('update should send empty values as given, they remove a field', async () => {
+    const metadata = { collection: null, place: '', map: {} };
+    await memoryAPI.update('id-1', { metadata });
+
+    expect(baseAPI.patch).toHaveBeenCalledWith('/memory/id-1', { metadata });
+  });
+
   it('supersede should POST an append-only replacement contract', async () => {
     await memoryAPI.supersede('old-id', {
       content: 'Revised view',

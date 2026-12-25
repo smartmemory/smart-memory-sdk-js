@@ -1,3 +1,9 @@
+## Unreleased - What an empty value does in an update (BUG-PATCH-CLEAR-FIELD-DROPPED-1, 2026-12-25)
+
+- docs: `memories.update` says that `null`, `''` and `{}` in `metadata` or `properties` remove the field, that `[]` is a value, and that a field which may not be emptied rejects with 422 `field_not_clearable`. The SDK already sent the values as given. No code change.
+- Needs a service that carries BUG-PATCH-CLEAR-FIELD-DROPPED-1.
+- test: `tests/unit/api/MemoryAPI.test.js`.
+
 ## Unreleased - What changed in the rules between two dates (DECISION-COMPARE-DATES-1, 2026-12-24)
 
 - feat: `decisions.compareDates({ from, to, site })` reads `GET /memory/decisions/compare`: the rules added, replaced, retracted, restored or ended between two dates, with the old and new text, when each took effect and who recorded it, plus `counts` (with `unchanged`) and `undated`. A bare day is the end of that day, UTC. Refusals keep their `code` (`invalid_date`, `reversed_dates`, `invalid_site`).

@@ -262,6 +262,9 @@ export class MemoryAPI {
    * @param {Object} [updates.metadata] - Convenience — deep-merges with existing metadata
    * @param {Object} [updates.properties] - Advanced — direct node-property dict.
    *   When provided, takes precedence over content/metadata conveniences.
+   *   In `metadata` and `properties` an empty value (`null`, `''`, `{}`) removes the field. `[]` is a value. A
+   *   field left out (or `undefined`) stays. A field that may not be emptied rejects with status 422, error code
+   *   `field_not_clearable` and the field's name, and nothing is changed.
    * @param {'merge'|'replace'} [updates.write_mode] - Node-property write semantics.
    *   'merge' (default) overlays new properties; 'replace' replaces all
    *   (preserving memory_type and node_category).
