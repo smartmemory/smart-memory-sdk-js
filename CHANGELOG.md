@@ -1,3 +1,8 @@
+## Unreleased - What an empty value does in an update (BUG-PATCH-CLEAR-FIELD-DROPPED-1, 2026-12-25)
+
+- docs: `memories.update` says that `null`, `''` and `{}` in `metadata` or `properties` remove the field, that `[]` is a value, and that a field which may not be emptied rejects with 422 `field_not_clearable`. The SDK already sent the values as given. No code change.
+- Needs a service that carries BUG-PATCH-CLEAR-FIELD-DROPPED-1.
+- test: `tests/unit/api/MemoryAPI.test.js`.
 ## Unreleased - Review of types and patterns: undo, decisions and notes (SDK-ONTOLOGY-REVIEW-1, 2026-12-25)
 
 - feat: `OntologyAPI` has `undoOntologyDecision`, `listReviewedTypes`, `getOntologyDecisions`, `getTypeNotes`, `listReviewPatterns`, `getPatternNotes` and `updateOntologyPattern`. The older list methods stay as they are.
