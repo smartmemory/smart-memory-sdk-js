@@ -1,3 +1,13 @@
+## Unreleased - Review of types and patterns: undo, decisions and notes (SDK-ONTOLOGY-REVIEW-1, 2026-12-25)
+
+- feat: `OntologyAPI` has `undoOntologyDecision`, `listReviewedTypes`, `getOntologyDecisions`, `getTypeNotes`, `listReviewPatterns`, `getPatternNotes` and `updateOntologyPattern`. The older list methods stay as they are.
+- feat: errors of the review queue and pattern methods carry `code` and `decision` (the decision that stands now, else null).
+- change: a write of these methods whose answer was lost rejects with the code `outcome_unknown` and the message "We could not confirm whether this was saved. Reload to see the current state." That covers a lost connection, an unreadable success and an error page of a server in between. It is sent once and never repeated by the SDK. Only `could_not_save` says that nothing changed.
+- fix: a type or pattern name is sent as one encoded path segment, also in `deletePattern` and `unhideType`. A name that is empty, `.` or `..` is refused with a `TypeError` before a request, because a URL drops it and would reach another route.
+- types: `APIError` has the optional fields `code` and `decision`; `types/gen` regenerated with `node scripts/build-types.mjs`.
+- Needs a service that carries the review contract (`ontology-review-contract.json`, WEB-ONTOLOGY-REVIEW-PAGE-1).
+- test: `tests/unit/api/OntologyCurateAPI.test.js`.
+
 ## Unreleased - What changed in the rules between two dates (DECISION-COMPARE-DATES-1, 2026-12-24)
 
 - feat: `decisions.compareDates({ from, to, site })` reads `GET /memory/decisions/compare`: the rules added, replaced, retracted, restored or ended between two dates, with the old and new text, when each took effect and who recorded it, plus `counts` (with `unchanged`) and `undated`. A bare day is the end of that day, UTC. Refusals keep their `code` (`invalid_date`, `reversed_dates`, `invalid_site`).

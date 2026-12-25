@@ -180,6 +180,40 @@ export interface MemorySearchParams extends RequestSignalOptions {
   validAt?: string | Date | null;
 }
 
+// ---- Types & patterns review (ontology-review-contract.json) ---------------------------------------------------
+
+export type OntologyTier = 'working' | 'proposed' | 'confirmed' | 'retired';
+
+/** One entry of the decision log of a type. */
+export interface OntologyDecision {
+  /** `undoOntologyDecision` names it. */
+  id: string;
+  action: 'approve' | 'reject' | 'edit_promote' | 'merge' | 'undo';
+  /** `name` is null when it is not known any more. */
+  by: { name: string | null; kind: 'person' | 'agent' | 'former_member' | 'unknown' };
+  /** ISO 8601, UTC. */
+  at: string;
+  tier_before: OntologyTier;
+  tier_after: OntologyTier;
+  /** Only with `undo`: the id of the entry it took back, else null. */
+  undoes: string | null;
+  undoable: boolean;
+}
+
+/** A note behind a type or a pattern. `cut`: the text is longer than what is shown. */
+export interface OntologyNote {
+  id: string;
+  text: string;
+  cut: boolean;
+  date: string | null;
+}
+
+export interface OntologyPagePattern {
+  name: string;
+  entity_type: string;
+  origin: 'shared' | 'person' | 'learned';
+}
+
 // ---- Fields set outside the class bodies ----------------------------------------------------------------------
 
 declare module './gen/errors/APIError.js' {
@@ -192,6 +226,10 @@ declare module './gen/errors/APIError.js' {
     earlierAttemptMayHaveStored?: boolean;
     /** Seconds-form `Retry-After` of a 429 or 503, in milliseconds. */
     retryAfterMs?: number;
+    /** Set by the Types & patterns methods of `OntologyAPI`: the contract's error code, null when none was sent. */
+    code?: string | null;
+    /** Set with `code`: the decision that stands now, with who, what and when, else null. */
+    decision?: import('./wire.js').OntologyDecision | null;
   }
 }
 
