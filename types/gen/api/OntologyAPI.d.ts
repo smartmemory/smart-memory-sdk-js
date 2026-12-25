@@ -22,7 +22,10 @@
  *   POST /memory/ontology/templates
  *   DELETE /memory/ontology/templates/{template_id}
  *   GET  /memory/ontology/patterns
+ *   GET  /memory/ontology/patterns/review
+ *   GET  /memory/ontology/patterns/notes
  *   POST /memory/ontology/patterns
+ *   PATCH /memory/ontology/patterns
  *   DELETE /memory/ontology/patterns/{pattern_name}
  *   GET  /memory/ontology/status
  *   POST /memory/ontology/import
@@ -61,9 +64,19 @@
  *   POST /memory/ontology/queue/{id}/edit-promote
  *   POST /memory/ontology/queue/{id}/assign
  *   POST /memory/ontology/queue/bulk
+ *   --- WEB-ONTOLOGY-REVIEW-PAGE-1 (ontology-review-contract.json) ---
+ *   POST /memory/ontology/queue/{id}/undo
+ *   GET  /memory/ontology/queue/history
+ *   GET  /memory/ontology/queue/notes
+ *   GET  /memory/ontology/reviewed
  *   --- ONTO-PACKS-INSTALL-1 (ontology_packs.py, packs_install switch) ---
  *   POST /memory/ontology/packs/install
  *   GET  /memory/ontology/packs
+ *
+ * Types & patterns methods (the review queue, its decisions and notes, and the patterns) reject with an `APIError` that
+ * carries `code` and `decision`. Their writes are sent once. When the answer was lost the code is `outcome_unknown`:
+ * the change may have been saved, so read the current state before sending it again. Only `could_not_save` says that
+ * nothing changed.
  */
 export class OntologyAPI {
     constructor(baseAPI: any);
@@ -244,6 +257,39 @@ export class OntologyAPI {
      * @param {string} entityType
      */
     deletePattern(patternName: string, entityType: string): Promise<any>;
+    /**
+     * Patterns as the Types & patterns page shows them: ordered by name, with their origin, without confidence or stats.
+     * @returns {Promise<{patterns: OntologyPagePattern[]}>}
+     */
+    listReviewPatterns(): Promise<{
+        patterns: OntologyPagePattern[];
+    }>;
+    /**
+     * Change the word or the type of a pattern in one step. It becomes a pattern added by a person.
+     * @param {string} name the word now
+     * @param {string} entityType the type now
+     * @param {Object} options at least one of the two
+     * @param {string} [options.newName]
+     * @param {string} [options.newEntityType]
+     * @returns {Promise<{status: string, pattern: OntologyPagePattern}>}
+     */
+    updateOntologyPattern(name: string, entityType: string, options: {
+        newName?: string | undefined;
+        newEntityType?: string | undefined;
+    }): Promise<{
+        status: string;
+        pattern: OntologyPagePattern;
+    }>;
+    /**
+     * The newest notes behind a pattern that the caller may read, at most 20. Always empty for a shared pattern.
+     * @param {string} name
+     * @param {string} entityType
+     * @returns {Promise<{notes: OntologyNote[], more: boolean}>}
+     */
+    getPatternNotes(name: string, entityType: string): Promise<{
+        notes: OntologyNote[];
+        more: boolean;
+    }>;
     /**
      * Get ontology convergence metrics.
      */
@@ -683,7 +729,7 @@ export class OntologyAPI {
     }): Promise<any>;
     /**
      * Approve one ontology review type.
-     * @param {string} typeId private-layer ontology type name
+     * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
      * @param {Object} [options]
      * @param {string} [options.expectedTier] optional optimistic tier precondition
      */
@@ -692,7 +738,7 @@ export class OntologyAPI {
     }): Promise<any>;
     /**
      * Reject one ontology review type.
-     * @param {string} typeId private-layer ontology type name
+     * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
      * @param {Object} [options]
      * @param {string} [options.expectedTier] optional optimistic tier precondition
      */
@@ -701,8 +747,8 @@ export class OntologyAPI {
     }): Promise<any>;
     /**
      * Merge one ontology review type into another type.
-     * @param {string} typeId private-layer ontology type name being reviewed
-     * @param {string} intoId destination type identifier
+     * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
+     * @param {string} intoId destination type, named the same way
      * @param {Object} [options]
      * @param {string} [options.expectedTier] optional optimistic tier precondition
      */
@@ -711,7 +757,7 @@ export class OntologyAPI {
     }): Promise<any>;
     /**
      * Edit and promote one ontology review type.
-     * @param {string} typeId private-layer ontology type name being reviewed
+     * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
      * @param {Object} edits edit payload accepted by the service
      * @param {Object} [options]
      * @param {string} [options.expectedTier] optional optimistic tier precondition
@@ -721,14 +767,14 @@ export class OntologyAPI {
     }): Promise<any>;
     /**
      * Assign or clear the reviewer for one ontology review type.
-     * @param {string} typeId private-layer ontology type name being reviewed
+     * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
      * @param {string|null} assignee reviewer identifier, or null to clear assignment
      */
     assignReviewer(typeId: string, assignee: string | null): Promise<any>;
     /**
      * Apply a curation action to many ontology review types.
      * @param {string} action approve|reject|merge|edit_promote|assign
-     * @param {string[]} ids private-layer ontology type names to process
+     * @param {string[]} ids `type_id`s, or names, web addresses or Wikidata ids
      * @param {Object} [options]
      * @param {Object} [options.params] action-specific params
      * @param {string} [options.expectedTier] optional optimistic tier precondition
@@ -737,4 +783,54 @@ export class OntologyAPI {
         params?: Object | undefined;
         expectedTier?: string | undefined;
     }): Promise<any>;
+    /**
+     * Take back one decision. The type waits for review again with the tier it had before.
+     * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
+     * @param {string} decisionId the decision the person saw
+     * @returns {Promise<{ok: boolean, decision: OntologyDecision}>}
+     */
+    undoOntologyDecision(typeId: string, decisionId: string): Promise<{
+        ok: boolean;
+        decision: OntologyDecision;
+    }>;
+    /**
+     * Types whose latest decision by a person still holds, newest decision first.
+     * @param {Object} [options]
+     * @param {number} [options.limit=50] 1 to 100
+     * @param {string} [options.cursor] `next_cursor` of the page before
+     * @returns {Promise<{items: Array<{type_id: string, name: string, tier: OntologyTier, decision: OntologyDecision}>, next_cursor: string|null}>}
+     */
+    listReviewedTypes(options?: {
+        limit?: number | undefined;
+        cursor?: string | undefined;
+    }): Promise<{
+        items: Array<{
+            type_id: string;
+            name: string;
+            tier: OntologyTier;
+            decision: OntologyDecision;
+        }>;
+        next_cursor: string | null;
+    }>;
+    /**
+     * Every decision people took on one type, undone ones included, oldest first.
+     * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
+     * @returns {Promise<{items: OntologyDecision[]}>}
+     */
+    getOntologyDecisions(typeId: string): Promise<{
+        items: OntologyDecision[];
+    }>;
+    /**
+     * The newest notes behind a type that the caller may read, at most 20.
+     * @param {string} typeId the row's `type_id`, or a name, web address or Wikidata id
+     * @returns {Promise<{notes: OntologyNote[], more: boolean}>} `more`: the caller can read more than these
+     */
+    getTypeNotes(typeId: string): Promise<{
+        notes: OntologyNote[];
+        more: boolean;
+    }>;
 }
+export type OntologyDecision = import("../../wire.js").OntologyDecision;
+export type OntologyNote = import("../../wire.js").OntologyNote;
+export type OntologyPagePattern = import("../../wire.js").OntologyPagePattern;
+export type OntologyTier = import("../../wire.js").OntologyTier;
