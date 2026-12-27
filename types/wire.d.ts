@@ -228,6 +228,8 @@ declare module './gen/errors/APIError.js' {
     retryAfterMs?: number;
     /** Set by the Types & patterns methods of `OntologyAPI`: the contract's error code, null when none was sent. */
     code?: string | null;
+    /** Set by the pack rules methods of `OntologyAPI`, with `code`: why it was refused, in words. */
+    reasons?: string[];
     /** Set with `code`: the decision that stands now, with who, what and when, else null. */
     decision?: import('./wire.js').OntologyDecision | null;
   }
