@@ -504,6 +504,73 @@ export class OntologyAPI {
         }>;
     }>;
     /**
+     * What activating the rules of the installed packs would do. Writes nothing. For an administrator of the organization
+     * only. Refusals reject with an APIError that carries `status`, `code` and `reasons`: 403 not_permitted, 400
+     * policy_choice_not_permitted, 404 switch_off, 503 when the rules or the settings could not be read.
+     * Contract: smart-memory-docs/docs/features/PACKS-RULES-1/rules-contract.json.
+     * @param {Object} [options]
+     * @param {Object} [options.policy] A draft of what the workspace would state in its `packs.policy` setting. It is
+     *   stored nowhere. Left out: the settings as they are. `{}`: a workspace that states nothing.
+     * @param {string} [options.rollbackTo] The `policy_revision` of an earlier activation. Never together with `policy`.
+     * @returns {Promise<Object>} With `preview_id`, `rules` and `problems`, among others.
+     */
+    previewPackRules(options?: {
+        policy?: Object | undefined;
+        rollbackTo?: string | undefined;
+    }): Promise<Object>;
+    /**
+     * Put previewed rules to use, or go back to an earlier policy. Records are then reported on. No save is refused and no
+     * record is changed by it. A draft that was previewed is first saved as the workspace's `packs.policy` setting. For an
+     * administrator of the organization only. Rejects as `previewPackRules`, and with 409 activation_stale when something
+     * changed since the preview: preview again.
+     * @param {string} previewId The `preview_id` of the preview the person looked at.
+     * @param {string} operationId An id you choose. After an answer that was lost, send the same one again: the
+     *   activation is made once and the answer is the same.
+     * @param {Object} [options]
+     * @param {string} [options.rollbackTo] The `policy_revision` of an earlier activation, as in its preview.
+     * @returns {Promise<Object>} The activation, with `pin_id` and `policy_revision`.
+     */
+    activatePackRules(previewId: string, operationId: string, options?: {
+        rollbackTo?: string | undefined;
+    }): Promise<Object>;
+    /**
+     * A page of the open findings the caller may see, with the state of the check. An empty `findings` alone does not say
+     * that the records keep the rules: read it with `check`. The page never says that a finding was left out, and a
+     * failure rejects, it is never an empty page.
+     * @param {Object} [options]
+     * @param {string} [options.after] `next` of the page before.
+     * @param {number} [options.limit=50] 1 to 100
+     * @returns {Promise<{findings: Object[], next: (string|null), check: Object}>}
+     */
+    listPackRuleFindings(options?: {
+        after?: string | undefined;
+        limit?: number | undefined;
+    }): Promise<{
+        findings: Object[];
+        next: (string | null);
+        check: Object;
+    }>;
+    /**
+     * The state of the check of the rules in use: when it was last complete, what is waiting or running, what is not judged.
+     * `operator` (totals and causes) is null unless the caller is an administrator of the organization.
+     * @returns {Promise<{activated: boolean, checked: string, last_complete_at: (string|null),
+     *   last_finished_at: (string|null), last_was_complete: (boolean|null), incomplete: string[], waiting: boolean,
+     *   running: boolean, interval_set: boolean, not_judged: string[], operator: (Object|null)}>}
+     */
+    getPackRulesCheck(): Promise<{
+        activated: boolean;
+        checked: string;
+        last_complete_at: (string | null);
+        last_finished_at: (string | null);
+        last_was_complete: (boolean | null);
+        incomplete: string[];
+        waiting: boolean;
+        running: boolean;
+        interval_set: boolean;
+        not_judged: string[];
+        operator: (Object | null);
+    }>;
+    /**
      * List ontology types, keyset-paginated.
      * @param {Object} [options]
      * @param {string} [options.tier] working|proposed|confirmed|retired

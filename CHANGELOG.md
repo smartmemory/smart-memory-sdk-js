@@ -1,3 +1,10 @@
+## Unreleased - The rules of the installed packs: preview, activate, findings, state of the check (PACKS-RULES-SURFACES-1, 2026-12-28)
+
+- feat: `OntologyAPI` has `previewPackRules`, `activatePackRules`, `listPackRuleFindings` and `getPackRulesCheck`. A finding is listed only for a person who can read every record it leans on, and the page does not tell that one was left out.
+- feat: an error of these methods carries `code` and `reasons`. A failure is never an empty page.
+- Needs a service that carries PACKS-RULES-SURFACES-1 with the `packs_rules` switch on. Everywhere else they give a 404 with the code `switch_off`.
+- test: `tests/ontology-pack-rules.test.js`.
+
 ## Unreleased - What an empty value does in an update (BUG-PATCH-CLEAR-FIELD-DROPPED-1, 2026-12-25)
 
 - docs: `memories.update` says that `null`, `''` and `{}` in `metadata` or `properties` remove the field, that `[]` is a value, and that a field which may not be emptied rejects with 422 `field_not_clearable`. The SDK already sent the values as given. No code change.
