@@ -255,8 +255,9 @@ export class OntologyAPI {
      * Delete an entity pattern by name.
      * @param {string} patternName
      * @param {string} entityType
+     * @param {number} [expectedStored] Number of workspace records confirmed by the person.
      */
-    deletePattern(patternName: string, entityType: string): Promise<any>;
+    deletePattern(patternName: string, entityType: string, expectedStored?: number): Promise<any>;
     /**
      * Patterns as the Types & patterns page shows them: ordered by name, with their origin, without confidence or stats.
      * @returns {Promise<{patterns: OntologyPagePattern[]}>}

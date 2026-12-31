@@ -209,6 +209,7 @@ export interface OntologyNote {
 }
 
 export interface OntologyPagePattern {
+  stored?: number;
   name: string;
   entity_type: string;
   origin: 'shared' | 'person' | 'learned';

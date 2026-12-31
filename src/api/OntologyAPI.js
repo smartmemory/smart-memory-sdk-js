@@ -401,9 +401,14 @@ export class OntologyAPI {
    * Delete an entity pattern by name.
    * @param {string} patternName
    * @param {string} entityType
+   * @param {number} [expectedStored] Number of workspace records confirmed by the person.
    */
-  async deletePattern(patternName, entityType) {
-    return reviewWrite(this.api, 'delete', `/memory/ontology/patterns/${segment(patternName)}?entity_type=${encodeURIComponent(entityType)}`);
+  async deletePattern(patternName, entityType, expectedStored) {
+    if (expectedStored !== undefined && (!Number.isSafeInteger(expectedStored) || expectedStored < 1)) {
+      throw new TypeError('Expected a positive number of stored patterns');
+    }
+    const expected = expectedStored === undefined ? '' : `&expected_stored=${expectedStored}`;
+    return reviewWrite(this.api, 'delete', `/memory/ontology/patterns/${segment(patternName)}?entity_type=${encodeURIComponent(entityType)}${expected}`);
   }
 
   /**
