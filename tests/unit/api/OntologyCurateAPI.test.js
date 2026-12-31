@@ -205,6 +205,9 @@ describe('OntologyAPI Types & patterns routes (WEB-ONTOLOGY-REVIEW-PAGE-1)', () 
       expect(segments).toHaveLength(5);
       expect(decodeURIComponent(segments[4])).toBe(name);
       expect(sent.at(-1).query).toEqual({ entity_type: name });
+      await ontology.deletePattern(name, name, 3);
+      expect(sent.at(-1).query).toEqual({ entity_type: name, expected_stored: '3' });
+      await expect(ontology.deletePattern(name, name, 0)).rejects.toThrow(TypeError);
       await ontology.getOntologyDecisions(name);
       expect(sent.at(-1).query).toEqual({ type_id: name });
       await ontology.getTypeNotes(name);

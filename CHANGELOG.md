@@ -1,3 +1,7 @@
+## Unreleased - Confirm pattern deletion counts (BUG-PATTERN-DELETE-COUNT-1)
+
+- Support the optional expectedStored argument on deletePattern and the stored field on pattern lists.
+
 ## Unreleased - The rules of the installed packs: preview, activate, findings, state of the check (PACKS-RULES-SURFACES-1, 2026-12-28)
 
 - feat: `OntologyAPI` has `previewPackRules`, `activatePackRules`, `listPackRuleFindings` and `getPackRulesCheck`. A finding is listed only for a person who can read every record it leans on, and the page does not tell that one was left out.
